@@ -5,18 +5,18 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useNavAction } from "@/hooks/useNavAction";
 
-/** Menu principal: 5 itens. Porto Alegre fica por ser a página-âncora do SEO local. */
+/** Menu principal. Porto Alegre fica por ser a página-âncora do SEO local. */
 const PRIMARY = [
   { href: "/projetos", title: "Projetos", label: "Ver projetos" },
   { href: "/especialidades", title: "Especialidades", label: "Especialidades: brand film, brand documentary, teaser e novela vertical" },
   { href: "/produtora-de-video-porto-alegre", title: "Porto Alegre", label: "Produtora de vídeo em Porto Alegre" },
+  { href: "/conteudo", title: "Artigos", label: "Artigos sobre vídeo, marca e comportamento de compra" },
   { href: "/sobre", title: "Sobre", label: "Sobre Fabian Baldovino" },
 ];
 
 /** No celular o painel tem espaço para tudo. */
 const SECONDARY = [
   { href: "/o-codigo-brasil", title: "Método", label: "Método e Manifesto O Código Brasil" },
-  { href: "/conteudo", title: "Artigos", label: "Artigos sobre vídeo, marca e comportamento de compra" },
 ];
 
 export default function SalaNav() {

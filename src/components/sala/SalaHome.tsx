@@ -60,7 +60,7 @@ export default function SalaHome() {
 
       <main className="relative flex flex-col lg:flex-row lg:items-stretch flex-1 min-h-0 gap-10 lg:gap-[clamp(32px,4vw,72px)] pt-10 pb-12 lg:py-[clamp(16px,4.2vh,48px)]">
         {/* Título e chamada: ancorados embaixo, como letreiro de filme */}
-        <section aria-labelledby="sala-titulo" className="flex flex-col justify-end lg:justify-between flex-1 min-w-0">
+        <section aria-labelledby="sala-titulo" className="flex flex-col justify-end lg:justify-center lg:gap-[clamp(24px,4.5vh,56px)] flex-1 min-w-0">
           <div>
           <h1
             id="sala-titulo"
