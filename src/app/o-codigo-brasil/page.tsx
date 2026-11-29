@@ -3,9 +3,8 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Lock, ArrowRight } from "lucide-react";
-import { motion } from "motion/react";
-import Navbar from "@/components/Navbar";
+import SalaShell from "@/components/sala/SalaShell";
+import { Breadcrumb, Em, PageTitle, bodyText, goldButton, h2Class, leadText, meta, quietLink } from "@/components/sala/ui";
 import { whatsappUrl } from "@/lib/constants/business";
 
 const etapas = [
@@ -52,188 +51,109 @@ export default function OCodigoBrasilPage() {
     window.open(whatsappUrl(message), "_blank");
   };
 
-  return (
-    <div className="flex flex-col min-h-screen font-sans pt-2 md:pt-0 lg:py-6 xl:py-0 xl:pb-6">
-      <Navbar />
+  const field =
+    "w-full bg-transparent border-0 border-b border-[var(--line)] focus:border-foreground/60 rounded-none px-0 py-3 text-[1rem] font-light text-foreground placeholder:text-foreground/35 focus:outline-none transition-colors duration-200";
 
-      <main className="flex flex-col items-center pb-24 overflow-x-hidden selection:bg-brand-accent selection:text-brand-dark">
+  return (
+    <SalaShell>
+      <main className="flex-1 flex flex-col">
+        <Breadcrumb items={[{ label: "Início", href: "/" }, { label: "Método" }]} />
 
         {/* BLOCO 1 — MÉTODO: como operamos */}
         <section
           aria-label="Método de trabalho"
-          className="w-full max-w-6xl px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 relative z-10 mt-8 lg:mt-12"
+          className="flex flex-col lg:flex-row gap-10 lg:gap-[clamp(32px,4.5vw,88px)] pb-12 lg:pb-[clamp(48px,8vh,96px)]"
         >
-          <div className="col-span-1 lg:col-span-6">
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-              className="w-full text-center lg:text-left"
-            >
-              <h1
-                className="text-4xl md:text-5xl lg:text-[56px] font-medium leading-[1.1] mb-6 text-white"
-                style={{ textWrap: "balance" } as React.CSSProperties}
-              >
-                Do briefing à entrega, com{" "}
-                <span className="text-brand-accent italic font-serif">equipe própria</span>.
-              </h1>
-
-              <p
-                className="text-foreground/70 font-light leading-relaxed max-w-xl mx-auto lg:mx-0"
-                style={{ textWrap: "balance" } as React.CSSProperties}
-              >
-                Direção de Fabian Baldovino com equipe própria e parceiros de captação conforme o projeto — de Porto Alegre para o Rio Grande do Sul e todo o Brasil. Câmera{" "}
-                <strong className="text-brand-accent font-medium">Cinema Line da Sony</strong> e{" "}
-                <strong className="text-brand-accent font-medium">drone 4K</strong>.
+          <div className="flex-1 min-w-0 flex flex-col gap-10">
+            <header className="flex flex-col gap-6">
+              <PageTitle>
+                Do briefing à entrega, com <Em>equipe própria</Em>.
+              </PageTitle>
+              <p className={`sala-support ${leadText} max-w-[58ch]`}>
+                Direção de Fabian Baldovino com equipe própria e parceiros de captação conforme o projeto — de Porto
+                Alegre para o Rio Grande do Sul e todo o Brasil. Câmera{" "}
+                <strong className="font-normal text-foreground">Cinema Line da Sony</strong> e{" "}
+                <strong className="font-normal text-foreground">drone 4K</strong>.
               </p>
-            </motion.div>
+            </header>
 
-            {/* Foto de set — prova visual do método */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.8, delay: 0.15, ease: "easeOut" }}
-              className="relative w-full max-w-[320px] lg:max-w-[380px] aspect-[3/4] mt-8 lg:mt-10 group mx-auto lg:mx-0"
-            >
-              <div className="absolute inset-0 bg-brand-accent/20 blur-[80px] rounded-full group-hover:bg-brand-accent/30 transition-all duration-700" />
-              <div className="relative w-full h-full rounded-xl overflow-hidden border border-white/10 shadow-2xl">
-                <Image
-                  src="/FOTOS/fabian_baldovino_parque_moinhos_de_vento_porto_alegre_rs.webp"
-                  alt="Fabian Baldovino na câmera cinema durante gravação — Porto Alegre, RS"
-                  fill
-                  className="object-cover object-top"
-                  sizes="(max-width: 768px) 90vw, 380px"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-50" />
-              </div>
-            </motion.div>
+            <ol className="sala-late border-t border-[var(--line)]">
+              {etapas.map((etapa, i) => (
+                <li
+                  key={etapa.titulo}
+                  className="grid grid-cols-[2.5rem_1fr] lg:grid-cols-[3rem_minmax(0,11rem)_1fr] gap-x-4 lg:gap-x-8 gap-y-1 py-4 lg:py-5 border-b border-[var(--line)]"
+                >
+                  <span className={`${meta} tabular-nums pt-1`}>0{i + 1}</span>
+                  <h2 className="text-[1.125rem] lg:text-[1.25rem] font-normal tracking-[-0.01em] leading-snug">{etapa.titulo}</h2>
+                  <p className="col-start-2 lg:col-start-3 text-[0.9375rem] font-light leading-relaxed text-[var(--muted)]">
+                    {etapa.desc}
+                  </p>
+                </li>
+              ))}
+            </ol>
+
+            <p className={`sala-late ${meta} leading-relaxed`}>
+              <span className="text-foreground/85">Estrutura</span> · {estrutura.join(" · ")}
+            </p>
           </div>
 
-          <div className="col-span-1 lg:col-span-6 lg:pl-10">
-            <motion.div
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
-            >
-              <ol className="flex flex-col gap-4 list-none p-0 m-0">
-                {etapas.map((etapa, i) => (
-                  <li
-                    key={etapa.titulo}
-                    className="bg-card/50 backdrop-blur-md rounded-[20px] border border-white/5 p-5 md:p-6 flex gap-4 items-start"
-                  >
-                    <span className="text-brand-accent text-sm font-bold uppercase tracking-widest pt-1 shrink-0">
-                      0{i + 1}
-                    </span>
-                    <div>
-                      <h2 className="text-lg font-medium mb-1 text-white">{etapa.titulo}</h2>
-                      <p className="text-sm text-foreground/70 font-light leading-relaxed">{etapa.desc}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-
-              <div className="mt-8">
-                <p className="text-xs uppercase tracking-widest text-foreground/70 font-medium mb-3 ml-1">
-                  Estrutura
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  {estrutura.map((item) => (
-                    <span
-                      key={item}
-                      className="text-xs uppercase tracking-wider px-4 py-2 rounded-full border border-brand-accent/30 text-brand-accent font-medium bg-brand-accent/5"
-                    >
-                      {item}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </motion.div>
-          </div>
+          {/* Foto de set: prova visual do método */}
+          <figure className="sala-curtain relative w-full aspect-[4/3] sm:aspect-video lg:aspect-auto lg:w-[clamp(260px,23vw,380px)] lg:min-h-[calc(clamp(260px,23vw,380px)*1.42)] shrink-0 overflow-hidden rounded-[3px] bg-card">
+            <Image
+              src="/FOTOS/fabian_baldovino_parque_moinhos_de_vento_porto_alegre_rs.webp"
+              alt="Fabian Baldovino na câmera cinema durante gravação — Porto Alegre, RS"
+              fill
+              priority
+              className="object-cover object-[50%_30%]"
+              sizes="(max-width: 1024px) 100vw, 380px"
+            />
+          </figure>
         </section>
 
         {/* BLOCO 2 — MANIFESTO O CÓDIGO BRASIL */}
-        <section
-          aria-label="Manifesto O Código Brasil"
-          className="w-full max-w-6xl px-6 grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-8 relative z-10 mt-16 lg:mt-24"
-        >
-
-          {/* Left Column: Cover & Manifesto */}
-          <div className="col-span-1 lg:col-span-6 flex flex-col items-center lg:items-start lg:justify-between">
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-              className="w-full text-center lg:text-left"
-            >
-              <h2 className="text-3xl md:text-4xl lg:text-[44px] font-medium leading-[1.1] mb-6 text-white" style={{ textWrap: "balance" } as React.CSSProperties}>
-                Como o brasileiro decide <br className="hidden lg:block" />em quem <span className="text-brand-accent italic font-serif">confiar</span>.
-              </h2>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.8, delay: 0.1, ease: "easeOut" }}
-              className="relative w-full max-w-[320px] lg:max-w-none aspect-[3/4] mt-8 lg:mt-12 group mx-auto lg:mx-0 [perspective:1000px]"
-            >
-              <div className="absolute inset-0 bg-brand-accent/20 blur-[80px] rounded-full group-hover:bg-brand-accent/30 transition-all duration-700" />
-              <div className="relative w-full h-full rounded-xl overflow-hidden border border-white/10 shadow-2xl transition-transform duration-700 group-hover:rotate-y-[-5deg] group-hover:rotate-x-[2deg]">
-                <Image
-                  src="/FOTOS/capa_manifesto_o_codigo_brasil_fabian_baldovino.png"
-                  alt="Capa do Manifesto O Código Brasil — Fabian Baldovino"
-                  fill
-                  className="object-cover object-center"
-                  priority
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60" />
+        <section aria-label="Manifesto O Código Brasil" className="border-t border-[var(--line)] py-12 lg:py-[clamp(48px,8vh,96px)]">
+          <div className="grid lg:grid-cols-12 gap-12 lg:gap-8">
+            <div className="lg:col-span-6 flex flex-col gap-5">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-6 sm:gap-8 lg:gap-10 mb-10 lg:mb-12">
+                <figure className="relative w-[132px] sm:w-[150px] lg:w-[clamp(150px,11vw,190px)] aspect-[794/1123] overflow-hidden rounded-[2px] bg-card shrink-0 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)]">
+                  <Image
+                    src="/FOTOS/capa_manifesto_o_codigo_brasil_fabian_baldovino.png"
+                    alt="Capa do Manifesto O Código Brasil — Fabian Baldovino"
+                    fill
+                    sizes="190px"
+                    className="object-cover"
+                  />
+                </figure>
+                <div className="min-w-0 flex flex-col gap-5">
+                  <h2 className="font-light tracking-[-0.03em] leading-[1.05] text-balance text-[clamp(2rem,6.4vw,2.5rem)] lg:text-[clamp(2.25rem,2.9vw,3.25rem)]">
+                    Como o brasileiro decide em quem <Em>confiar</Em>.
+                  </h2>
+                  <p className="font-display italic text-[1.25rem] lg:text-[1.5rem] leading-[1.35] text-foreground/90 max-w-[46ch]">
+                    &ldquo;No Brasil, o melhor produto nem sempre vence. Vence a empresa em quem o cliente sente que pode confiar.&rdquo;
+                  </p>
+                </div>
               </div>
-            </motion.div>
-          </div>
-
-          {/* Right Column: Copy & Gatekeeping Form */}
-          <div className="col-span-1 lg:col-span-6 flex flex-col justify-center lg:pl-10">
-            <motion.div
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
-              className="prose prose-invert max-w-none mb-12"
-            >
-              <p className="text-lg md:text-xl font-light leading-relaxed text-foreground/90 border-l-2 border-brand-accent pl-6">
-                &ldquo;No Brasil, o melhor produto nem sempre vence. Vence a empresa em quem o cliente sente que pode confiar.&rdquo;
+              <p className={bodyText}>
+                Para quem compra no Brasil, existem dois lugares: a <strong className="font-normal text-foreground tracking-wide">RUA</strong> (o espaço impessoal, frio, a burocracia e a hostilidade) e a <strong className="font-normal text-foreground tracking-wide">CASA</strong> (o espaço quente, o afeto, a lealdade e a proteção).
               </p>
-              <p className="text-foreground/70 font-light mt-8 leading-relaxed" style={{ textWrap: "balance" } as React.CSSProperties}>
-                Para quem compra no Brasil, existem dois lugares: a <strong className="text-foreground font-medium tracking-wide">RUA</strong> (o espaço impessoal, frio, a burocracia e a hostilidade) e a <strong className="text-brand-accent font-medium tracking-wide">CASA</strong> (o espaço quente, o afeto, a lealdade e a proteção).
-              </p>
-              <p className="text-foreground/70 font-light mt-4 leading-relaxed" style={{ textWrap: "balance" } as React.CSSProperties}>
+              <p className={bodyText}>
                 O cliente não compra só o produto. Ele compra a segurança de estar em boas mãos. A empresa que consegue parecer casa, e não rua, deixa de ser comparada só pelo preço.
               </p>
-              <p className="text-foreground/90 font-medium italic mt-8 leading-relaxed" style={{ textWrap: "balance" } as React.CSSProperties}>
+              <p className={`${bodyText} text-foreground`}>
                 É essa leitura que vem antes de cada roteiro meu: o que o seu cliente sente sobre o seu setor, e qual história a sua empresa pode contar com verdade para ganhar a confiança dele.
               </p>
-            </motion.div>
+            </div>
 
-            {/* Gatekeeping Form */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
-              className="bg-card/50 backdrop-blur-md p-8 md:p-10 rounded-[24px] border border-white/5 relative overflow-hidden"
-            >
-              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-brand-accent to-transparent opacity-50" />
-
-              <div className="flex items-center gap-3 mb-6">
-                <Lock size={20} className="text-brand-accent" />
-                <h3 className="text-xl font-medium tracking-wide">Acesso ao Manifesto</h3>
-              </div>
-              <p className="text-sm text-foreground/70 mb-8 font-light leading-relaxed" style={{ textWrap: "balance" } as React.CSSProperties}>
-                Clientes e parceiros de Fabian Baldovino têm acesso <strong>gratuito</strong> a este manifesto. Preencha os dados abaixo para solicitar o arquivo direto pelo WhatsApp.
+            {/* Pedido do manifesto */}
+            <div className="lg:col-start-8 lg:col-span-5 flex flex-col lg:pt-2">
+              <h3 className={h2Class}>Acesso ao Manifesto</h3>
+              <p className="mt-3 text-[0.9375rem] font-light leading-relaxed text-[var(--muted)]">
+                Clientes e parceiros de Fabian Baldovino têm acesso <strong className="font-normal text-foreground">gratuito</strong> a este manifesto. Preencha os dados abaixo para solicitar o arquivo direto pelo WhatsApp.
               </p>
 
-              <form onSubmit={handleWhatsAppRedirect} className="flex flex-col gap-6" noValidate>
-                <div className="flex flex-col gap-2">
-                  <label htmlFor="name" className="text-xs uppercase tracking-widest text-foreground/70 font-medium ml-1">
-                    Seu Nome
-                  </label>
+              <form onSubmit={handleWhatsAppRedirect} className="flex flex-col gap-6 mt-8" noValidate>
+                <div className="flex flex-col">
+                  <label htmlFor="name" className={meta}>Seu Nome</label>
                   <input
                     type="text"
                     id="name"
@@ -241,16 +161,13 @@ export default function OCodigoBrasilPage() {
                     autoComplete="name"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="bg-background/80 border border-white/20 rounded-xl px-4 py-3.5 text-foreground text-base placeholder:text-foreground/70 focus:outline-none focus:border-brand-accent/50 focus:ring-1 focus:ring-brand-accent/50 transition-all font-light"
+                    className={field}
                     placeholder="Como devemos chamá-lo?"
                   />
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="flex flex-col gap-2">
-                    <label htmlFor="company" className="text-xs uppercase tracking-widest text-foreground/70 font-medium ml-1">
-                      Sua Empresa
-                    </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <div className="flex flex-col">
+                    <label htmlFor="company" className={meta}>Sua Empresa</label>
                     <input
                       type="text"
                       id="company"
@@ -258,15 +175,12 @@ export default function OCodigoBrasilPage() {
                       autoComplete="organization"
                       value={formData.company}
                       onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                      className="bg-background/80 border border-white/20 rounded-xl px-4 py-3.5 text-foreground text-base placeholder:text-foreground/70 focus:outline-none focus:border-brand-accent/50 focus:ring-1 focus:ring-brand-accent/50 transition-all font-light"
+                      className={field}
                       placeholder="Sua marca"
                     />
                   </div>
-                  <div className="flex flex-col gap-2">
-                    {/* "Sua Posição" → "Seu Cargo" — mais claro e direto */}
-                    <label htmlFor="role" className="text-xs uppercase tracking-widest text-foreground/70 font-medium ml-1">
-                      Seu Cargo
-                    </label>
+                  <div className="flex flex-col">
+                    <label htmlFor="role" className={meta}>Seu Cargo</label>
                     <input
                       type="text"
                       id="role"
@@ -274,46 +188,38 @@ export default function OCodigoBrasilPage() {
                       autoComplete="organization-title"
                       value={formData.role}
                       onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                      className="bg-background/80 border border-white/20 rounded-xl px-4 py-3.5 text-foreground text-base placeholder:text-foreground/70 focus:outline-none focus:border-brand-accent/50 focus:ring-1 focus:ring-brand-accent/50 transition-all font-light"
+                      className={field}
                       placeholder="CEO, Diretor, etc."
                     />
                   </div>
                 </div>
 
                 {/* Aviso de privacidade — LGPD */}
-                <p className="text-xs text-foreground/70 font-light leading-relaxed">
+                <p className="text-[0.8125rem] font-light leading-relaxed text-[var(--muted)]">
                   Seus dados são usados exclusivamente para o envio do manifesto via WhatsApp e não são armazenados ou compartilhados com terceiros.{" "}
-                  <Link href="/sobre" className="underline underline-offset-2 hover:text-brand-accent/70 transition-colors">
-                    Saiba mais sobre Fabian Baldovino.
-                  </Link>
+                  <Link href="/sobre" className={quietLink}>Saiba mais sobre Fabian Baldovino.</Link>
                 </p>
 
                 <button
                   type="submit"
-                  className="mt-2 w-full bg-brand-accent text-brand-dark py-4 rounded-xl text-sm font-bold uppercase tracking-widest flex items-center justify-center gap-3 min-h-[48px] hover:brightness-110 active:scale-[0.98] transition-all"
+                  className={`${goldButton} self-start cursor-pointer`}
                   aria-label="Solicitar manifesto O Código Brasil via WhatsApp"
                 >
-                  Solicitar pelo WhatsApp <ArrowRight size={18} />
+                  Solicitar pelo WhatsApp
                 </button>
               </form>
 
-              <p className="mt-6 pt-6 border-t border-white/10 text-center text-xs text-foreground/65 font-light leading-relaxed">
+              <p className="mt-8 pt-6 border-t border-[var(--line)] text-[0.8125rem] font-light leading-relaxed text-[var(--muted)]">
                 Não é cliente ainda? Leia os artigos e adquira o manifesto completo em{" "}
-                <a
-                  href="https://ocodigobrasil.com.br"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-2 text-brand-accent/80 hover:text-brand-accent transition-colors"
-                >
+                <a href="https://ocodigobrasil.com.br" target="_blank" rel="noopener noreferrer" className={`text-foreground ${quietLink}`}>
                   ocodigobrasil.com.br
                 </a>
                 .
               </p>
-            </motion.div>
+            </div>
           </div>
         </section>
-
       </main>
-    </div>
+    </SalaShell>
   );
 }

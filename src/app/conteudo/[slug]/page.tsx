@@ -4,6 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
 import { business, whatsappUrl, LOCAL_PAGE_PATH, SCHEMA_IDS } from "@/lib/constants/business";
+import SalaShell from "@/components/sala/SalaShell";
+import { Breadcrumb, goldButton, meta, quietLink } from "@/components/sala/ui";
 
 function renderFormattedText(text: string) {
   // Inclui [texto](/destino): sem isto os links dos artigos vazavam como
@@ -11,7 +13,7 @@ function renderFormattedText(text: string) {
   const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g);
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**")) {
-      return <strong key={i} className="font-semibold text-foreground">{part.slice(2, -2)}</strong>;
+      return <strong key={i} className="font-normal text-foreground">{part.slice(2, -2)}</strong>;
     }
     if (part.startsWith("[") && part.endsWith(")")) {
       const match = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
@@ -24,7 +26,7 @@ function renderFormattedText(text: string) {
             href={destino}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-brand-accent underline underline-offset-2 hover:text-foreground transition-colors"
+            className={`text-foreground ${quietLink}`}
           >
             {rotulo}
           </a>
@@ -32,7 +34,7 @@ function renderFormattedText(text: string) {
           <Link
             key={i}
             href={destino}
-            className="text-brand-accent underline underline-offset-2 hover:text-foreground transition-colors"
+            className={`text-foreground ${quietLink}`}
           >
             {rotulo}
           </Link>
@@ -40,7 +42,7 @@ function renderFormattedText(text: string) {
       }
     }
     if (part.startsWith("*") && part.endsWith("*")) {
-      return <em key={i} className="italic text-foreground/95">{part.slice(1, -1)}</em>;
+      return <em key={i} className="font-display italic text-[1.08em] text-foreground">{part.slice(1, -1)}</em>;
     }
     return part;
   });
@@ -148,154 +150,153 @@ export default async function ConteudoPage({ params }: { params: Promise<{ slug:
       titulo: bloco.slice(4).replace(/\*/g, ""),
     }));
 
+  const whatsappArtigo = whatsappUrl("Olá Fabian, li o artigo no seu site e gostaria de conversar sobre um projeto.");
+  const temSumario = secoes.length > 1;
+
   return (
-    <main className="min-h-screen pt-24 pb-24 px-4 md:px-8 max-w-6xl mx-auto">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+    <SalaShell>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      <div className="mb-8">
-        <Link 
-          href="/conteudo" 
-          className="inline-flex items-center gap-2 text-sm text-foreground/70 hover:text-brand-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent rounded-md py-1 px-2 -ml-2"
-        >
-          <span aria-hidden="true">&larr;</span> Voltar para os artigos
-        </Link>
-      </div>
-      
-      <div className="mb-10">
-        <h1 className="text-4xl md:text-5xl lg:text-6xl font-medium mb-6 leading-tight">
-          {conteudo.title}
-        </h1>
-        
-        <div className="flex gap-2 flex-wrap items-center mb-8">
-          <time dateTime={conteudo.date} className="text-sm text-foreground/75 mr-2">
-            {new Date(conteudo.date + "T12:00:00").toLocaleDateString('pt-BR', { year: 'numeric', month: 'long', day: 'numeric' })}
-          </time>
-          {conteudo.tags.map(tag => (
-            <span key={tag} className="text-xs uppercase tracking-wider px-3 py-1 rounded-full border border-accent text-foreground/70">
-              {tag}
-            </span>
-          ))}
-        </div>
-      </div>
+      <main className="flex-1 flex flex-col">
+        <Breadcrumb items={[{ label: "Início", href: "/" }, { label: "Artigos", href: "/conteudo" }, { label: conteudo.title }]} />
 
-      {conteudo.youtubeId && (
-        <div className="relative w-full aspect-video rounded-[20px] overflow-hidden border border-accent mb-12 shadow-lg">
-          <iframe 
-            src={`https://www.youtube.com/embed/${conteudo.youtubeId}`} 
-            title={conteudo.title}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-            allowFullScreen
-            className="absolute inset-0 w-full h-full"
-          ></iframe>
-        </div>
-      )}
+        <header className="grid lg:grid-cols-12 gap-x-8 pt-4 pb-10 lg:pb-[clamp(40px,7vh,80px)]">
+          <div className="lg:col-start-4 lg:col-span-9">
+            <h1 className="sala-support font-light tracking-[-0.03em] leading-[1.05] text-balance text-[clamp(2rem,7.4vw,2.75rem)] lg:text-[clamp(2.5rem,min(3.8vw,7.4vh),4.25rem)] max-w-[22ch]">
+              {conteudo.title}
+            </h1>
+            <p className={`sala-late ${meta} mt-6 leading-relaxed`}>
+              <time dateTime={conteudo.date}>
+                {new Date(conteudo.date + "T12:00:00").toLocaleDateString("pt-BR", { year: "numeric", month: "long", day: "numeric" })}
+              </time>
+              {conteudo.tags.length > 0 && <> · {conteudo.tags.join(" · ")}</>}
+            </p>
+          </div>
+        </header>
 
-      <div className="flex flex-col lg:flex-row gap-8 lg:gap-16 items-start">
-        <div className="flex flex-col gap-8 w-full lg:max-w-[68ch]">
-        <article className="text-lg text-foreground/80 leading-relaxed font-light w-full">
-          {conteudo.content.map((paragraph, idx) => {
-            if (paragraph.startsWith("### ")) {
-              return <h2 key={idx} id={`secao-${idx}`} className="text-2xl font-medium mt-10 mb-4 text-foreground scroll-mt-28">{renderFormattedText(paragraph.replace("### ", ""))}</h2>;
-            }
-            if (paragraph.startsWith("> ")) {
-              return (
-                <blockquote key={idx} className="border-l border-white/20 pl-6 py-2 my-8 italic text-lg text-foreground/90 font-light">
-                  {renderFormattedText(paragraph.replace("> ", ""))}
-                </blockquote>
-              );
-            }
-            if (paragraph.startsWith("- ")) {
-              return (
-                <p key={idx} className="mb-2 pl-6 relative">
-                  <span aria-hidden="true" className="absolute left-1 text-brand-accent">•</span>
-                  {renderFormattedText(paragraph.slice(2))}
-                </p>
-              );
-            }
-            if (paragraph.startsWith("Fotografia:") || paragraph.startsWith("Trilha Sonora") || paragraph.startsWith("Motion Graphics:")) {
-               const [title, ...rest] = paragraph.split(":");
-               return <p key={idx} className="mb-6"><strong className="text-brand-accent">{title}:</strong> {renderFormattedText(rest.join(":"))}</p>;
-            }
-            return <p key={idx} className="mb-6">{renderFormattedText(paragraph)}</p>;
-          })}
-        </article>
-
-        {/* Player do Instagram — fixado após o texto do artigo (sem sticky: não cobre a leitura) */}
-        {conteudo.instagramUrl && (
-          <div className="w-full flex justify-center rounded-[20px] overflow-hidden">
+        {conteudo.youtubeId && (
+          <div className="sala-curtain relative w-full aspect-video rounded-[3px] overflow-hidden bg-black mb-12 lg:mb-[clamp(48px,8vh,96px)]">
             <iframe
-              src={`${conteudo.instagramUrl.replace(/\/$/, '')}/embed`}
-              width="400"
-              height="500"
-              frameBorder="0"
-              scrolling="no"
+              src={`https://www.youtube.com/embed/${conteudo.youtubeId}`}
               title={conteudo.title}
-              loading="lazy"
-              className="max-w-full rounded-[20px] border border-accent/20"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              className="absolute inset-0 w-full h-full"
             ></iframe>
           </div>
         )}
+
+        <div className="grid lg:grid-cols-12 gap-x-8 gap-y-10 border-t border-[var(--line)] pt-10 lg:pt-14 pb-12 lg:pb-[clamp(48px,8vh,96px)]">
+          {/* Sumário: acompanha a leitura na coluna da esquerda */}
+          {temSumario && (
+            <nav aria-label="Neste artigo" className="hidden lg:flex lg:col-span-3 flex-col gap-5 sticky top-8 self-start">
+              <h2 className={meta}>Neste artigo</h2>
+              <ol className="flex flex-col gap-3 border-l border-[var(--line)]">
+                {secoes.map((secao) => (
+                  <li key={secao.id}>
+                    <a
+                      href={`#${secao.id}`}
+                      className="block -ml-px pl-4 border-l border-transparent hover:border-foreground text-[0.875rem] leading-snug text-[var(--muted)] hover:text-foreground transition-colors duration-200"
+                    >
+                      {secao.titulo}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+              <a href={whatsappArtigo} target="_blank" rel="noopener noreferrer" className={`${goldButton} self-start mt-2`}>
+                Falar no WhatsApp
+              </a>
+            </nav>
+          )}
+
+          <div className="lg:col-start-4 lg:col-span-8 flex flex-col gap-10 min-w-0">
+            <article className="text-[1.0625rem] lg:text-[1.1875rem] text-foreground/85 leading-[1.75] font-light max-w-[68ch]">
+              {conteudo.content.map((paragraph, idx) => {
+                if (paragraph.startsWith("### ")) {
+                  return (
+                    <h2
+                      key={idx}
+                      id={`secao-${idx}`}
+                      className="text-[1.5rem] lg:text-[1.875rem] font-light tracking-[-0.02em] leading-tight text-foreground mt-14 first:mt-0 mb-5 scroll-mt-8"
+                    >
+                      {renderFormattedText(paragraph.replace("### ", ""))}
+                    </h2>
+                  );
+                }
+                if (paragraph.startsWith("> ")) {
+                  return (
+                    <blockquote key={idx} className="my-10 font-display italic text-[1.5rem] lg:text-[1.75rem] leading-[1.3] text-foreground">
+                      {renderFormattedText(paragraph.replace("> ", ""))}
+                    </blockquote>
+                  );
+                }
+                if (paragraph.startsWith("- ")) {
+                  return (
+                    <p key={idx} className="mb-2 pl-5 relative">
+                      <span aria-hidden="true" className="absolute left-0 text-[var(--muted)]">–</span>
+                      {renderFormattedText(paragraph.slice(2))}
+                    </p>
+                  );
+                }
+                if (paragraph.startsWith("Fotografia:") || paragraph.startsWith("Trilha Sonora") || paragraph.startsWith("Motion Graphics:")) {
+                  const [title, ...rest] = paragraph.split(":");
+                  return (
+                    <p key={idx} className="mb-6">
+                      <strong className="font-normal text-foreground">{title}:</strong> {renderFormattedText(rest.join(":"))}
+                    </p>
+                  );
+                }
+                return <p key={idx} className="mb-6">{renderFormattedText(paragraph)}</p>;
+              })}
+            </article>
+
+            {/* Player do Instagram, depois do texto (não cobre a leitura) */}
+            {conteudo.instagramUrl && (
+              <div className="w-full max-w-[400px] rounded-[3px] overflow-hidden bg-black">
+                <iframe
+                  src={`${conteudo.instagramUrl.replace(/\/$/, "")}/embed`}
+                  title={conteudo.title}
+                  loading="lazy"
+                  className="w-full block border-none"
+                  style={{ aspectRatio: "4 / 5" }}
+                ></iframe>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Sumário lateral: ocupa a coluna direita no desktop e acompanha a leitura */}
-        {secoes.length > 1 && (
-          <nav aria-label="Neste artigo" className="hidden lg:flex flex-col gap-4 flex-1 sticky top-28 bg-card rounded-[20px] border border-white/5 p-6">
-            <h2 className="text-lg font-medium text-foreground">Neste artigo</h2>
-            <ol className="flex flex-col gap-2 list-none p-0 m-0">
-              {secoes.map((secao) => (
-                <li key={secao.id}>
-                  <a href={`#${secao.id}`} className="text-sm text-foreground/75 hover:text-brand-accent transition-colors">
-                    {secao.titulo}
-                  </a>
-                </li>
-              ))}
-            </ol>
-            <a
-              href={whatsappUrl("Olá Fabian, li o artigo no seu site e gostaria de conversar sobre um projeto.")}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center justify-center px-5 py-3 rounded-xl bg-brand-accent text-brand-dark font-bold text-xs uppercase tracking-wider min-h-[44px] hover:brightness-110 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
-            >
-              Falar no WhatsApp
+        {/* Autor e contato */}
+        <section aria-label="Sobre o autor" className="border-t border-[var(--line)] grid lg:grid-cols-12 gap-x-8 gap-y-6 py-10 lg:py-[clamp(40px,7vh,80px)]">
+          <div className="lg:col-span-3 flex items-center gap-4">
+            <span className="relative block w-16 h-16 rounded-full overflow-hidden shrink-0 bg-card">
+              <Image
+                src="/FOTOS/fabian_baldovino_retrato_brand_filmmaker_porto_alegre.webp"
+                alt="Fabian Baldovino"
+                fill
+                sizes="64px"
+                className="object-cover"
+                style={{ objectPosition: "50% 22%" }}
+              />
+            </span>
+            <h2 className="text-[1.25rem] font-light tracking-[-0.01em] leading-tight">Fabian Baldovino</h2>
+          </div>
+          <div className="lg:col-start-4 lg:col-span-9 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+            <div className="max-w-[62ch]">
+              <p className="text-[1rem] font-light leading-relaxed text-foreground/85">
+                Brand filmmaker e autor de <em className="font-display italic text-[1.08em]">O Código Brasil</em>. Se o conteúdo gerou valor para você, considere estruturar a narrativa da sua própria empresa com uma produção de nível cinematográfico.
+              </p>
+              {/* Links internos de autoria: todo artigo aponta para /sobre e para a página local. */}
+              <p className="mt-3 text-[0.9375rem] flex flex-wrap gap-x-5 gap-y-1">
+                <Link href="/sobre" className={quietLink}>Conheça Fabian Baldovino</Link>
+                <Link href={LOCAL_PAGE_PATH} className={quietLink}>Produtora de vídeo em {business.city}</Link>
+              </p>
+            </div>
+            <a href={whatsappArtigo} target="_blank" rel="noopener noreferrer" className={`${goldButton} self-start lg:self-auto`}>
+              Falar com Fabian via WhatsApp
             </a>
-          </nav>
-        )}
-
-      </div>
-
-      {/* Seção de Autor/CTA no final do artigo */}
-      <div className="mt-20 pt-10 border-t border-accent flex flex-col md:flex-row gap-8 items-center bg-card p-8 rounded-[20px]">
-        <div className="w-24 h-24 rounded-full overflow-hidden flex-shrink-0 relative border-2 border-brand-accent">
-          <Image src="/FOTOS/fabian_baldovino_retrato_brand_filmmaker_porto_alegre.webp" alt="Fabian Baldovino" fill sizes="96px" className="object-cover" style={{ objectPosition: "50% 22%" }} />
-        </div>
-        <div className="flex-1">
-          <h2 className="text-2xl font-medium mb-2">Fabian Baldovino</h2>
-          <p className="text-foreground/70 text-sm md:text-base mb-4 leading-relaxed">
-            Brand filmmaker e autor de <em>O Código Brasil</em>. Se o conteúdo gerou valor para você, considere estruturar a narrativa da sua própria empresa com uma produção de nível cinematográfico.
-          </p>
-          {/* Links internos de autoria: todo artigo aponta para /sobre e para a página local. */}
-          <p className="text-foreground/70 text-sm mb-4">
-            <Link href="/sobre" className="text-brand-accent underline underline-offset-4 hover:text-foreground transition-colors">
-              Conheça Fabian Baldovino
-            </Link>
-            {" · "}
-            <Link href={LOCAL_PAGE_PATH} className="text-brand-accent underline underline-offset-4 hover:text-foreground transition-colors">
-              Produtora de vídeo em {business.city}
-            </Link>
-          </p>
-          <a
-            href={whatsappUrl("Olá Fabian, li o artigo no seu site e gostaria de conversar sobre um projeto.")}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-brand-dark font-medium text-sm hover:brightness-110 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2"
-          >
-            Falar com Fabian via WhatsApp &rarr;
-          </a>
-        </div>
-      </div>
-    </main>
+          </div>
+        </section>
+      </main>
+    </SalaShell>
   );
 }
