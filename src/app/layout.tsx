@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import ConsoleProvider from "@/components/Console";
 import { Analytics } from "@vercel/analytics/next"
@@ -32,6 +33,15 @@ const gilroy = localFont({
     },
   ],
   variable: '--font-gilroy',
+  display: 'swap',
+});
+
+// Serifa de título: usada só na palavra de ênfase (ex.: "em segundos").
+const instrumentSerif = Instrument_Serif({
+  weight: '400',
+  style: ['normal', 'italic'],
+  subsets: ['latin', 'latin-ext'],
+  variable: '--font-instrument',
   display: 'swap',
 });
 export const metadata: Metadata = {
@@ -106,7 +116,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteSchema) }}
         />
       </head>
-      <body className={`${gilroy.variable} font-gilroy antialiased`}>
+      <body className={`${gilroy.variable} ${instrumentSerif.variable} font-gilroy antialiased`}>
         <ConsoleProvider />
         <MotionProvider>
           {children}

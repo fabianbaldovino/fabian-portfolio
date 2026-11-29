@@ -123,3 +123,93 @@ input, textarea { caret-color: #C5A059; }
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   SALA DE PROJEÇÃO — protótipo da nova home
+   Uma superfície, linhas finas, dourado só como luz.
+   Curvas e tempos seguem o método do Emil Kowalski:
+   ease-out forte para entradas, ease-in-out para o que se move
+   na tela, 160ms no clique, 240ms no hover.
+   ============================================================ */
+
+@theme {
+  --font-display: var(--font-instrument), Georgia, serif;
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+:root {
+  --line: rgba(232, 206, 194, 0.12);
+  --muted: rgba(232, 206, 194, 0.62);
+}
+
+/* A home é uma sala inteira: sem a moldura de 24px do body. */
+body:has(.sala) { padding: 0; }
+body:has(.sala) .wa-bubble { display: none; }
+
+/* Luz ambiente do reel: cores registradas para poderem transicionar. */
+@property --amb-a { syntax: "<color>"; inherits: false; initial-value: #1b1d20; }
+@property --amb-b { syntax: "<color>"; inherits: false; initial-value: #121315; }
+@property --amb-c { syntax: "<color>"; inherits: false; initial-value: #0c0d0f; }
+
+.sala-ambient {
+  background:
+    radial-gradient(ellipse 55% 45% at 70% 30%, var(--amb-a) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 50% at 75% 60%, var(--amb-b) 0%, transparent 72%),
+    radial-gradient(ellipse 60% 40% at 70% 90%, var(--amb-c) 0%, transparent 70%);
+  transition: --amb-a 900ms ease, --amb-b 900ms ease, --amb-c 900ms ease;
+}
+
+/* Grão de película, parado: textura sem custo de animação. */
+.sala-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.06;
+  mix-blend-mode: overlay;
+}
+
+/* Botões: afundam no clique (feedback), nunca crescem. */
+.press {
+  transition: transform 160ms var(--ease-out-strong), background-color 240ms ease, color 240ms ease, text-decoration-color 240ms ease;
+}
+.press:active { transform: scale(0.97); }
+
+.sala :focus-visible {
+  outline: 2px solid #C5A059;
+  outline-offset: 3px;
+}
+
+/* ---------- Abertura (uma vez por visita) ----------
+   Título: cada linha sobe por trás de uma máscara.
+   Reel: abre como cortina, de baixo para cima.
+   Texto de apoio e botões: só aparecem.
+   Nada bloqueia o clique enquanto acontece. */
+@keyframes sala-line { from { transform: translateY(105%); } to { transform: translateY(0); } }
+@keyframes sala-curtain { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes sala-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes sala-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.sala-line > span { display: inline-block; animation: sala-line 800ms var(--ease-out-strong) both; }
+.sala-line:nth-child(1) > span { animation-delay: 80ms; }
+.sala-line:nth-child(2) > span { animation-delay: 170ms; }
+.sala-line:nth-child(3) > span { animation-delay: 230ms; }
+.sala-curtain { animation: sala-curtain 1000ms var(--ease-in-out-strong) 120ms both; }
+.sala-support { animation: sala-fade-up 600ms var(--ease-out-strong) 420ms both; }
+.sala-late { animation: sala-fade 700ms ease 620ms both; }
+
+/* Voltando à home na mesma visita, nada se repete. */
+.sala-seen .sala-line > span,
+.sala-seen .sala-curtain,
+.sala-seen .sala-support,
+.sala-seen .sala-late { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sala-line > span,
+  .sala-curtain,
+  .sala-support,
+  .sala-late { animation: sala-fade 300ms ease both; }
+  .sala-ambient { transition: none; }
+  .press:active { transform: none; }
+}
+
+/* Menu do celular: desce do botão em 240ms; os itens já estão lá. */
+.sala-menu-panel:not([hidden]) { animation: sala-fade-up 240ms var(--ease-out-strong) both; }
