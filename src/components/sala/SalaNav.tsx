@@ -46,7 +46,7 @@ export default function SalaNav() {
   return (
     <header className="relative z-30 border-b border-[var(--line)]">
       <nav
-        className="flex items-center justify-between h-16 lg:h-[clamp(56px,9vh,76px)]"
+        className="relative z-10 flex items-center justify-between h-16 lg:h-[clamp(56px,9vh,76px)]"
         aria-label="Navegação principal"
       >
         <Link
@@ -86,11 +86,11 @@ export default function SalaNav() {
         </button>
       </nav>
 
-      {/* Painel do celular: desce do botão; os itens já estão lá, sem cascata. */}
+      {/* Painel do celular: cobre a tela por baixo do menu; os itens já estão lá, sem cascata. */}
       <div
         id="sala-menu"
         hidden={!open}
-        className="lg:hidden fixed inset-x-0 top-16 bottom-0 bg-background border-t border-[var(--line)] px-5 pt-6 pb-24 overflow-y-auto sala-menu-panel"
+        className="lg:hidden fixed inset-0 bg-background px-5 pt-24 pb-24 overflow-y-auto sala-menu-panel"
       >
         <ul className="flex flex-col">
           {[...PRIMARY, ...SECONDARY].map((item) => (
