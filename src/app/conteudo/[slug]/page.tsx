@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
+import { toSchemaDateTime } from "@/lib/schema/date";
 import { business, whatsappUrl, LOCAL_PAGE_PATH, SCHEMA_IDS } from "@/lib/constants/business";
 import SalaShell from "@/components/sala/SalaShell";
 import { Breadcrumb, goldButton, meta, quietLink } from "@/components/sala/ui";
@@ -109,8 +110,8 @@ export default async function ConteudoPage({ params }: { params: Promise<{ slug:
       "headline": conteudo.title,
       "description": conteudo.excerpt,
       "image": conteudo.coverImage ? "https://www.fabian.art.br" + conteudo.coverImage : "https://www.fabian.art.br/og-image.jpg",
-      "datePublished": conteudo.date,
-      "dateModified": conteudo.updated ?? conteudo.date,
+      "datePublished": toSchemaDateTime(conteudo.date),
+      "dateModified": toSchemaDateTime(conteudo.updated ?? conteudo.date),
       // Mesmos @id do grafo global (lib/schema/site.ts): o autor do artigo é
       // a mesma entidade do Person e do Perfil da Empresa.
       "author": {
@@ -136,7 +137,7 @@ export default async function ConteudoPage({ params }: { params: Promise<{ slug:
       "name": conteudo.title,
       "description": conteudo.excerpt,
       "thumbnailUrl": `https://img.youtube.com/vi/${conteudo.youtubeId}/maxresdefault.jpg`,
-      "uploadDate": conteudo.date,
+      "uploadDate": toSchemaDateTime(conteudo.date),
       "embedUrl": `https://www.youtube.com/embed/${conteudo.youtubeId}`
     });
   }
