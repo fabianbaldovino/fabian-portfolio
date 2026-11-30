@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import SalaShell from "@/components/sala/SalaShell";
 import { portfolioProjects } from "@/lib/constants/portfolioProjects";
 import { especialidades } from "@/lib/constants/especialidades";
+import { toSchemaDateTime } from "@/lib/schema/date";
 import { business, whatsappUrl, LOCAL_PAGE_PATH, SCHEMA_IDS } from "@/lib/constants/business";
 
 interface PageProps {
@@ -96,6 +97,9 @@ export default async function ProjectCasePage({ params }: PageProps) {
     ? especialidades.find((e) => e.slug === project.especialidade)
     : undefined;
 
+  // Datetime ISO 8601 com fuso: o Google recusa "2026-01" ou data sem hora/fuso.
+  const uploadDate = project.youtubeUploadDate ? toSchemaDateTime(project.youtubeUploadDate) : undefined;
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -112,14 +116,14 @@ export default async function ProjectCasePage({ params }: PageProps) {
         "keywords": project.tags.join(", ")
       },
       // Vídeos do case: habilita a página na aba Vídeos do Google.
-      ...(project.youtubeUploadDate
+      ...(uploadDate
         ? (project.youtubeIds ?? []).map((id, idx) => ({
             "@type": "VideoObject",
             "@id": `https://www.fabian.art.br/projetos/${project.slug}#video-${idx + 1}`,
             "name": `${project.client}: ${project.name} (filme ${idx + 1})`,
             "description": project.description,
             "thumbnailUrl": `https://img.youtube.com/vi/${id}/hqdefault.jpg`,
-            "uploadDate": project.youtubeUploadDate,
+            "uploadDate": uploadDate,
             "embedUrl": `https://www.youtube.com/embed/${id}`,
             "contentUrl": `https://www.youtube.com/watch?v=${id}`,
             "creator": { "@id": SCHEMA_IDS.person },
