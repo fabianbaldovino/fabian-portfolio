@@ -62,7 +62,11 @@ export default function SalaHome() {
         {/* Título e chamada: ancorados embaixo, como letreiro de filme */}
         <section aria-labelledby="sala-titulo" className="flex flex-col justify-end lg:justify-center lg:gap-[clamp(24px,4.5vh,56px)] flex-1 min-w-0">
           <div>
-          <h1
+          {/* H1 com o termo de busca; o letreiro abaixo segue igual, só como parágrafo */}
+          <h1 className={`sala-late ${meta} mb-[clamp(12px,2vh,20px)]`}>
+            Produtora de vídeo e produção audiovisual em Porto Alegre
+          </h1>
+          <p
             id="sala-titulo"
             className="font-light text-foreground tracking-[-0.035em] leading-[0.98] text-[clamp(2.25rem,9.4vw,3.5rem)] lg:text-[clamp(2.75rem,min(5.1vw,9.4vh),6rem)] lg:whitespace-nowrap"
           >
@@ -77,7 +81,7 @@ export default function SalaHome() {
             <span className="sala-line block overflow-hidden pb-[0.1em] -mb-[0.1em]">
               <span>confia em você.</span>
             </span>
-          </h1>
+          </p>
           <p className={`sala-late ${meta} mt-[clamp(14px,2.4vh,24px)]`}>
             Direção de {business.name} · <span className="tabular-nums">+15</span> anos · <span className="tabular-nums">+100</span> marcas
           </p>
