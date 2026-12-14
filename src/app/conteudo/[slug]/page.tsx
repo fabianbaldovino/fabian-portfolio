@@ -271,7 +271,7 @@ export default async function ConteudoPage({ params }: { params: Promise<{ slug:
           <div className="lg:col-span-3 flex items-center gap-4">
             <span className="relative block w-16 h-16 rounded-full overflow-hidden shrink-0 bg-card">
               <Image
-                src="/FOTOS/fabian_baldovino_retrato_brand_filmmaker_porto_alegre.webp"
+                src="/FOTOS/fabian_baldovino_retrato_brand_filmmaker_porto_alegre_2026.webp"
                 alt="Fabian Baldovino"
                 fill
                 sizes="64px"

@@ -117,7 +117,7 @@ export default function SobrePage() {
         <header className="flex flex-col sm:flex-row sm:items-end gap-6 sm:gap-8 lg:gap-10 pt-4 pb-12 lg:pb-[clamp(48px,8vh,96px)]">
           <figure className="sala-curtain relative w-[132px] sm:w-[160px] lg:w-[clamp(160px,12vw,200px)] aspect-[4/5] overflow-hidden rounded-[3px] bg-card shrink-0">
             <Image
-              src="/FOTOS/fabian_baldovino_retrato_brand_filmmaker_porto_alegre.webp"
+              src="/FOTOS/fabian_baldovino_retrato_brand_filmmaker_porto_alegre_2026.webp"
               alt="Fabian Baldovino — Brand Filmmaker em Porto Alegre, RS"
               fill
               priority
