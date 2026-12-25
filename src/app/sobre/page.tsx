@@ -97,7 +97,7 @@ const FOTOS = [
 ];
 
 const MARCOS = [
-  { ano: "2011 · Origem", titulo: "Ciências Sociais e o primeiro documentário", desc: "O Aquartelamento da Democracia no Brasil — uma jornada de 1920 até os dias atuais, na graduação em Ciências Sociais." },
+  { ano: "2011 · Origem", titulo: "Ciências Sociais e o primeiro documentário", desc: "O Aquartelamento da Democracia no Brasil — uma jornada de 1920 até os dias atuais, feito durante o curso de Ciências Sociais." },
   { ano: "2011 · Educação", titulo: "Curta nas Escolas", desc: "Como educador social na rede municipal: 8 curtas com 450 crianças na Escola Ana Íris do Amaral e a 1ª Mostra de Curtas na Câmara Municipal de Porto Alegre." },
   { ano: "2011 · UFRGS", titulo: "Palestra na Faculdade de Educação", desc: "Palestrante do curso de Especialização em Educação em Saúde Mental Coletiva — 2h na UFRGS." },
   { ano: "2011 · Ofício CECE", titulo: "Chamado da Câmara para debater", desc: "Convite oficial da Comissão de Educação, Cultura, Esporte e Juventude da Câmara Municipal para apresentar o projeto Curta nas Escolas." },
@@ -155,7 +155,7 @@ export default function SobrePage() {
           </blockquote>
           <div className="lg:col-span-8 flex flex-col gap-6 max-w-[64ch]">
             <p className={leadText}>
-              Sou Fabian Baldovino, diretor audiovisual e filmmaker de marcas em Porto Alegre. Desde <strong className="font-normal text-foreground">2011</strong> dirijo, com equipe própria e parceiros de captação, filmes para <strong className="font-normal text-foreground">mais de 100 marcas e instituições</strong>. Comecei em <strong className="font-normal text-foreground">Ciências Sociais</strong>, fazendo documentário e oficina de cinema em escolas públicas da rede municipal. Hoje uno técnica de cinema e antropologia do consumo em cada filme.
+              Sou Fabian Baldovino, diretor audiovisual e filmmaker de marcas em Porto Alegre. Desde <strong className="font-normal text-foreground">2011</strong> dirijo, com equipe própria e parceiros de captação, filmes para <strong className="font-normal text-foreground">mais de 100 marcas e instituições</strong>. Passei pelos cursos de <strong className="font-normal text-foreground">Ciências Sociais, Filosofia e Pedagogia</strong> e comecei fazendo documentário e oficina de cinema em escolas públicas da rede municipal. Hoje uno técnica de cinema e antropologia do consumo em cada filme.
             </p>
             <p className={bodyText}>
               Escrevi o Manifesto <strong className="font-normal text-foreground">O Código Brasil</strong> para entender uma coisa simples: por que o brasileiro confia — ou não — em uma marca. A resposta é que a pessoa decide sentindo primeiro, e só depois raciocina.
