@@ -13,9 +13,9 @@ import { especialidades } from "@/lib/constants/especialidades";
 
 const socialProfiles = [
   "https://www.linkedin.com/in/fabianbaldovino",
-  "https://www.instagram.com/fabianbaldovino9",
+  "https://www.instagram.com/baldovinofilmes",
   "https://www.youtube.com/@FabianBaldovino9",
-  "https://www.threads.com/@fabianbaldovino9",
+  "https://www.threads.com/@baldovinofilmes",
 ];
 
 const servicos = especialidades.map((e) => ({

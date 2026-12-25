@@ -25,7 +25,7 @@ export const consoleUtil = {
   siteInfo: {
     name: "Fabian Baldovino",
     website: "https://fabianbaldovino.com.br",
-    instagram: "https://www.instagram.com/fabianbaldovino9/",
+    instagram: "https://www.instagram.com/baldovinofilmes/",
     linkedin: "https://www.linkedin.com/in/fabianbaldovino/",
     message: "Brand Filmmaking — construímos percepção de valor direto na raiz. 🎬"
   },
