@@ -28,12 +28,12 @@ export default function PortalShell({
   const router = useRouter();
 
   return (
-    <div className="sala portal relative isolate flex flex-col min-h-[100svh] px-5 md:px-8 lg:px-[clamp(24px,3vw,48px)] bg-background">
+    <div className="sala portal [overflow-wrap:anywhere] relative isolate flex flex-col min-h-[100svh] px-5 md:px-8 lg:px-[clamp(24px,3vw,48px)] bg-background">
       <div aria-hidden="true" className="sala-grain pointer-events-none fixed inset-0 z-50" />
 
       <header className="border-b border-[var(--line)]">
         <nav className="flex items-center justify-between h-16" aria-label="Área do cliente">
-          <Link href="/cliente" className="press flex items-center gap-2.5 py-2 rounded-sm">
+          <Link href="/cliente" className="press flex shrink-0 items-center gap-2.5 py-2 rounded-sm">
             <Image src="/logo/monograma-dourado.svg" alt="" width={28} height={28} unoptimized className="h-7 w-7" />
             <span className="text-[1rem] uppercase tracking-[0.02em]">
               <span className="font-light italic">Fabian</span> <span className="font-medium">Baldovino</span>
@@ -43,15 +43,15 @@ export default function PortalShell({
             </span>
           </Link>
           {who !== undefined && (
-            <div className="flex items-center gap-4 text-[0.875rem]">
-              <span className="hidden sm:inline text-[var(--muted)]">{who}</span>
+            <div className="flex min-w-0 items-center gap-4 pl-4 text-[0.875rem]">
+              <span className="hidden sm:block truncate text-[var(--muted)]" title={who}>{who}</span>
               <button
                 type="button"
                 onClick={async () => {
                   await signOut(auth);
                   router.push("/cliente");
                 }}
-                className="text-[var(--muted)] hover:text-foreground transition-colors duration-200"
+                className="shrink-0 text-[var(--muted)] hover:text-foreground transition-colors duration-200"
               >
                 Sair
               </button>
