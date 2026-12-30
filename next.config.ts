@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+// Testes locais da área do cliente com os emuladores do Firebase.
+const EMU_CONNECT = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === "1" ? " http://127.0.0.1:9099 http://127.0.0.1:8080 ws://127.0.0.1:8080" : "";
+
 const nextConfig: NextConfig = {
   /* config options here */
   images: {
@@ -92,6 +95,19 @@ const nextConfig: NextConfig = {
             key: 'Content-Security-Policy',
             value:
               "default-src 'self'; script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://images.unsplash.com https://img.youtube.com; font-src 'self'; connect-src 'self' https://vitals.vercel-insights.com; frame-src 'self' https://www.youtube.com https://www.instagram.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+          },
+        ],
+      },
+      {
+        // Área do cliente: login e dados no Firebase; o player usa a IFrame API do YouTube
+        // (script em www.youtube.com, vídeo em youtube-nocookie). Vem depois
+        // da regra geral para substituir só a CSP nestas rotas.
+        source: '/cliente/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value:
+              "default-src 'self'; script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com; font-src 'self'; connect-src 'self' https://vitals.vercel-insights.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com" + EMU_CONNECT + "; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://fabian-area-do-cliente.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
           },
         ],
       },

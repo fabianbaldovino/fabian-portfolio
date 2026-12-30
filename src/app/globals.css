@@ -146,6 +146,8 @@ input, textarea { caret-color: #C5A059; }
 /* A home é uma sala inteira: sem a moldura de 24px do body. */
 body:has(.sala) { padding: 0; }
 body:has(.sala) .wa-bubble { display: none; }
+/* Área do cliente: sem a barra de WhatsApp no celular, que cobria o player. */
+body:has(.portal) .wa-bar { display: none; }
 
 /* Luz ambiente do reel: cores registradas para poderem transicionar. */
 @property --amb-a { syntax: "<color>"; inherits: false; initial-value: #1b1d20; }

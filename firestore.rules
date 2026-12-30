@@ -1,0 +1,111 @@
+rules_version = '2';
+
+// Área do cliente (fabian.art.br/cliente), projeto Firebase fabian-area-do-cliente.
+// - Fabian (contato@fabian.art.br, e-mail confirmado) vê e edita tudo.
+// - Cada cliente só lê os próprios projetos, comenta só na versão em revisão
+//   e registra a decisão (aprovar ou pedir refação) uma única vez por versão.
+// - Decisões não podem ser alteradas nem apagadas por ninguém: são o registro
+//   do que foi aprovado e de quantas refações foram usadas.
+// - Os campos que o cliente grava têm tipo e tamanho fixos.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email.lower() == 'contato@fabian.art.br'
+        && request.auth.token.email_verified == true;
+    }
+
+    function project(pid) {
+      return get(/databases/$(database)/documents/projects/$(pid)).data;
+    }
+
+    function isOwner(pid) {
+      return signedIn() && project(pid).clientId == request.auth.uid;
+    }
+
+    function latestVersion(pid) {
+      let vs = project(pid).versions;
+      return vs[vs.size() - 1].n;
+    }
+
+    function decided(pid, n) {
+      return exists(/databases/$(database)/documents/projects/$(pid)/decisions/$(string(n)));
+    }
+
+    function isName(v) {
+      return v is string && v.size() > 0 && v.size() <= 120;
+    }
+
+    match /clients/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
+    match /projects/{pid} {
+      allow read: if isAdmin() || (signedIn() && resource.data.clientId == request.auth.uid);
+      // Um projeto sempre tem pelo menos uma versão.
+      allow create, update: if isAdmin()
+        && request.resource.data.versions is list
+        && request.resource.data.versions.size() >= 1;
+      allow delete: if isAdmin();
+
+      match /comments/{cid} {
+        allow read: if isAdmin() || isOwner(pid);
+
+        allow create: if isOwner(pid)
+          && request.resource.data.keys().hasOnly(['versionN', 't', 'text', 'authorUid', 'authorName', 'at'])
+          && request.resource.data.authorUid == request.auth.uid
+          && isName(request.resource.data.authorName)
+          && request.resource.data.versionN == latestVersion(pid)
+          && request.resource.data.t is number && request.resource.data.t >= 0 && request.resource.data.t <= 86400
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+          && request.resource.data.at == request.time
+          && !decided(pid, request.resource.data.versionN);
+
+        allow delete: if isAdmin() || (isOwner(pid)
+          && resource.data.authorUid == request.auth.uid
+          && !decided(pid, resource.data.versionN));
+
+        // Fabian só marca o comentário como ajustado; o texto do cliente não muda.
+        allow update: if isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+          && request.resource.data.done is bool;
+      }
+
+      match /decisions/{n} {
+        allow read: if isAdmin() || isOwner(pid);
+
+        allow create: if isOwner(pid)
+          && n == string(latestVersion(pid))
+          && request.resource.data.keys().hasOnly(['versionN', 'type', 'by', 'byUid', 'at', 'extra'])
+          && request.resource.data.versionN == latestVersion(pid)
+          && request.resource.data.type in ['aprovado', 'refacao']
+          && request.resource.data.byUid == request.auth.uid
+          && isName(request.resource.data.by)
+          && request.resource.data.extra is bool
+          && request.resource.data.at == request.time;
+
+        allow update, delete: if false;
+      }
+
+      // Marca de "e-mail desta decisão já enviado". A rota do site grava antes
+      // de enviar; como só existe criação, o mesmo aviso não sai duas vezes.
+      match /avisos/{n} {
+        allow read: if isAdmin();
+
+        allow create: if isOwner(pid)
+          && exists(/databases/$(database)/documents/projects/$(pid)/decisions/$(n))
+          && get(/databases/$(database)/documents/projects/$(pid)/decisions/$(n)).data.byUid == request.auth.uid
+          && request.resource.data.keys().size() == 0;
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}
