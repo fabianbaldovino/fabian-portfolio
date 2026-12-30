@@ -10,9 +10,9 @@ import { auth } from "@/lib/portal/firebase";
 
 type Action = { mode: string; code: string };
 
-/** Aceita o link inteiro do e-mail (com ou sem o "https://") ou só o código. */
+/** Aceita o link do e-mail, com ou sem o "https://", mesmo quebrado em várias linhas. */
 function parseLink(text: string): Action | null {
-  const s = text.trim();
+  const s = text.replace(/\s+/g, "");
   try {
     const u = new URL(s.startsWith("http") ? s : `https://x/?${s.replace(/^.*\?/, "")}`);
     const mode = u.searchParams.get("mode");
@@ -147,7 +147,11 @@ function VerifyEmail({ code }: { code: string }) {
         await auth.currentUser?.getIdToken(true);
         setState("ok");
       },
-      (e) => setState(codeError(e)),
+      (e) => {
+        // Falha de rede não gasta o código: permite tentar de novo.
+        if (e instanceof FirebaseError && e.code === "auth/network-request-failed") applied.delete(code);
+        setState(codeError(e));
+      },
     );
   }, [code]);
   if (state === "wait") return <p className="text-[var(--muted)]">Confirmando o e-mail…</p>;

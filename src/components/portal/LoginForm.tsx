@@ -3,15 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FirebaseError } from "firebase/app";
-import {
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-} from "firebase/auth";
+import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import PortalShell, { field, goldButton, meta } from "./PortalShell";
 import { Em } from "@/components/sala/ui";
-import { ADMIN_EMAIL, auth, inviteAuth } from "@/lib/portal/firebase";
+import { auth } from "@/lib/portal/firebase";
 import { useAuth } from "@/lib/portal/auth";
 
 function authMessage(e: unknown) {
@@ -58,17 +53,6 @@ export default function LoginForm() {
     setBusy(true);
     setMsg(null);
     try {
-      if (addr === ADMIN_EMAIL) {
-        // Primeira vez do Fabian: cria a conta e manda a confirmação do e-mail.
-        try {
-          const second = inviteAuth();
-          const cred = await createUserWithEmailAndPassword(second, addr, crypto.getRandomValues(new Uint32Array(6)).join("-") + "Aa!");
-          await sendEmailVerification(cred.user);
-          await second.signOut();
-        } catch (err) {
-          if (!(err instanceof FirebaseError && err.code === "auth/email-already-in-use")) throw err;
-        }
-      }
       await sendPasswordResetEmail(auth, addr);
       setMsg({ kind: "ok", text: `Se ${addr} tiver acesso, o link para criar a senha chega em instantes. Confira também o spam. Se o link abrir uma página de erro, copie o endereço dele e cole em ${window.location.origin}/cliente/acao.` });
     } catch (err) {

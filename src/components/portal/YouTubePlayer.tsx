@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 /**
  * Player do YouTube pela IFrame Player API: é ela que deixa ler o tempo
@@ -32,7 +32,7 @@ let apiPromise: Promise<void> | null = null;
 function loadApi(): Promise<void> {
   if (window.YT?.Player) return Promise.resolve();
   if (apiPromise) return apiPromise;
-  apiPromise = new Promise((resolve) => {
+  apiPromise = new Promise((resolve, reject) => {
     const prev = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       prev?.();
@@ -41,6 +41,12 @@ function loadApi(): Promise<void> {
     const s = document.createElement("script");
     s.src = "https://www.youtube.com/iframe_api";
     s.async = true;
+    s.onerror = () => {
+      // Bloqueado ou sem rede: descarta para a próxima tentativa carregar de novo.
+      apiPromise = null;
+      s.remove();
+      reject(new Error("YouTube IFrame API não carregou"));
+    };
     document.head.appendChild(s);
   });
   return apiPromise;
@@ -66,6 +72,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
   const host = useRef<HTMLDivElement>(null);
   /* Só fica preenchido depois do onReady: antes disso a API não tem os métodos. */
   const player = useRef<YTPlayer | null>(null);
+  const [failed, setFailed] = useState(false);
   const cbs = useRef({ onTime, onDuration, onPlayingChange });
   cbs.current = { onTime, onDuration, onPlayingChange };
 
@@ -97,7 +104,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
         host: "https://www.youtube-nocookie.com",
         width: "100%",
         height: "100%",
-        playerVars: { rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3 },
+        playerVars: { rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, origin: window.location.origin },
         events: {
           onReady: () => {
             if (cancelled) return;
@@ -117,18 +124,33 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
         },
       });
       ytRef = yt;
+    }).catch(() => {
+      if (!cancelled) setFailed(true);
     });
 
     return () => {
       cancelled = true;
       if (timer) window.clearInterval(timer);
       player.current = null;
-      ytRef?.destroy();
+      try {
+        ytRef?.destroy();
+      } catch {
+        /* player que não terminou de montar */
+      }
       mount.remove();
     };
   }, [videoId]);
 
-  return <div ref={host} className="absolute inset-0 [&>iframe]:w-full [&>iframe]:h-full" />;
+  return (
+    <>
+      <div ref={host} className="absolute inset-0 [&>iframe]:w-full [&>iframe]:h-full" />
+      {failed && (
+        <p role="alert" className="absolute inset-0 grid place-items-center p-6 text-center text-[0.9375rem] text-foreground/80">
+          Não foi possível carregar o vídeo. Confira a conexão (ou o bloqueador de anúncios) e atualize a página.
+        </p>
+      )}
+    </>
+  );
 });
 
 export default YouTubePlayer;

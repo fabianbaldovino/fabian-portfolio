@@ -7,7 +7,7 @@ import { ArrowRight } from "lucide-react";
 import PortalShell, { RoundsMeter, StatusDot, meta } from "./PortalShell";
 import { Em } from "@/components/sala/ui";
 import { useAuth } from "@/lib/portal/auth";
-import { useClient, useProject, useProjectIds } from "@/lib/portal/db";
+import { type ProjectDoc, useClient, useProjects, useProjectSummary } from "@/lib/portal/db";
 import { currentVersion, formatDate, projectStatus, roundsUsed, statusLabel } from "@/lib/portal/types";
 
 export default function ClientProjects() {
@@ -15,7 +15,7 @@ export default function ClientProjects() {
   const state = useAuth();
   const uid = state.status === "in" ? state.user.uid : null;
   const client = useClient(uid);
-  const { items: ids, error } = useProjectIds(uid, false);
+  const { items: projects, error } = useProjects(uid, false);
 
   useEffect(() => {
     if (state.status === "out") router.replace("/cliente");
@@ -34,15 +34,15 @@ export default function ClientProjects() {
       </div>
 
       {error && <p className="mb-8 text-[0.9375rem] text-red-300">Não foi possível carregar os projetos. Atualize a página.</p>}
-      {ids && ids.length === 0 && (
+      {projects && projects.length === 0 && (
         <p className="border-t border-[var(--line)] py-8 mb-12 text-[1rem] text-[var(--muted)] leading-relaxed max-w-[56ch]">
           Ainda não há nenhum filme para revisar. Quando a primeira versão estiver pronta, ela aparece aqui e você recebe um aviso por e-mail.
         </p>
       )}
-      {ids && ids.length > 0 && (
+      {projects && projects.length > 0 && (
         <ol className="border-t border-[var(--line)] mb-12">
-          {ids.map((id, i) => (
-            <ProjectRow key={id} id={id} index={i} />
+          {projects.map((p, i) => (
+            <ProjectRow key={p.id} base={p} index={i} />
           ))}
         </ol>
       )}
@@ -50,8 +50,8 @@ export default function ClientProjects() {
   );
 }
 
-function ProjectRow({ id, index }: { id: string; index: number }) {
-  const { project: p } = useProject(id);
+function ProjectRow({ base, index }: { base: ProjectDoc & { id: string }; index: number }) {
+  const p = useProjectSummary(base);
   if (!p) return null;
   const st = projectStatus(p);
   const v = currentVersion(p);

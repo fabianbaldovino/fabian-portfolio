@@ -27,7 +27,7 @@ auth.languageCode = "pt-BR";
 export const db = getFirestore(app);
 
 /** Só em testes locais: NEXT_PUBLIC_FIREBASE_EMULATOR=1 usa os emuladores do Firebase. */
-const EMU = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === "1";
+const EMU = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === "1";
 const connected = globalThis as { __portalEmu?: boolean };
 if (EMU && !connected.__portalEmu) {
   connected.__portalEmu = true;

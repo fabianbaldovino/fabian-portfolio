@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, Clock, Trash2 } from "lucide-react";
 import PortalShell, { RoundsMeter, StatusDot, field, goldButton, lineButton, meta } from "./PortalShell";
 import YouTubePlayer, { type PlayerHandle } from "./YouTubePlayer";
+import { useEscape } from "./useEscape";
 import { useAuth } from "@/lib/portal/auth";
 import { addComment as addCommentDb, decide as decideDb, deleteComment, useClient, useProject } from "@/lib/portal/db";
 import {
@@ -13,6 +14,8 @@ import {
   currentVersion,
   formatDateTime,
   formatTime,
+  httpsUrl,
+  isExtraRound,
   projectStatus,
   roundsUsed,
   statusLabel,
@@ -23,20 +26,25 @@ export default function ReviewRoom({ projectId }: { projectId: string }) {
   const state = useAuth();
   const uid = state.status === "in" ? state.user.uid : null;
   const { project, error } = useProject(uid ? projectId : null);
-  const client = useClient(project?.clientId ?? null);
+  const isAdmin = state.status === "in" && state.isAdmin;
+  // O cliente já sabe o próprio id; o Fabian só sabe de quem é depois de ler o projeto.
+  const client = useClient(isAdmin ? (project?.clientId ?? null) : uid);
 
   useEffect(() => {
     if (state.status === "out") router.replace("/cliente");
+    if (state.status === "in" && state.adminUnverified) router.replace("/cliente/painel");
   }, [state, router]);
 
-  if (state.status !== "in" || project === undefined && !error) return <PortalShell>{null}</PortalShell>;
-  const isAdmin = state.isAdmin;
+  // Só libera a tela com o nome do cliente carregado, para o comentário não sair assinado com o e-mail.
+  if (state.status !== "in" || state.adminUnverified || (project === undefined && !error) || (project && client === undefined))
+    return <PortalShell>{null}</PortalShell>;
+  const home = isAdmin ? "/cliente/painel" : "/cliente/projetos";
   if (!project || error) {
     return (
       <PortalShell who="">
         <div className="py-16">
           <p className="text-[1.125rem]">Projeto não encontrado.</p>
-          <Link href="/cliente/projetos" className="mt-4 inline-block underline underline-offset-4">
+          <Link href={home} className="mt-4 inline-block underline underline-offset-4">
             Voltar aos projetos
           </Link>
         </div>
@@ -44,15 +52,15 @@ export default function ReviewRoom({ projectId }: { projectId: string }) {
     );
   }
 
-  const author = client?.contact ?? state.user.email ?? "Cliente";
+  const author = client?.contact || state.user.email || "Cliente";
   return (
     <PortalShell who={isAdmin ? "Fabian · vendo como o cliente" : client ? `${client.contact} · ${client.company}` : ""}>
-      <Room key={`${project.id}-${project.versions.length}`} project={project} author={author} readOnly={isAdmin} />
+      <Room key={`${project.id}-${project.versions.length}`} project={project} author={author} readOnly={isAdmin} home={home} />
     </PortalShell>
   );
 }
 
-function Room({ project, author, readOnly }: { project: PortalProject; author: string; readOnly: boolean }) {
+function Room({ project, author, readOnly, home }: { project: PortalProject; author: string; readOnly: boolean; home: string }) {
   const latest = currentVersion(project);
   const [viewN, setViewN] = useState(latest.n);
   const version = project.versions.find((v) => v.n === viewN) ?? latest;
@@ -67,6 +75,8 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
   const [draft, setDraft] = useState("");
   const [draftT, setDraftT] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<null | "aprovar" | "refacao">(null);
+  /* Texto do último comentário enviado: segura o Enter repetido antes de a tela atualizar. */
+  const sentText = useRef<string | null>(null);
 
   const used = roundsUsed(project);
   const status = projectStatus(project);
@@ -74,13 +84,16 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
 
   const addComment = async () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || sentText.current === text) return;
+    sentText.current = text;
+    setErr(null);
     const t = draftT ?? player.current?.getTime() ?? time;
     setDraft("");
     setDraftT(null);
     try {
       await addCommentDb(project.id, version.n, t, text, author);
     } catch {
+      sentText.current = null;
       setDraft(text);
       setErr("O comentário não foi salvo. Tente de novo.");
     }
@@ -103,7 +116,7 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
       {/* Topo: projeto, versão e contador do contrato */}
       <div className="py-5 lg:py-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between border-b border-[var(--line)]">
         <div>
-          <Link href="/cliente/projetos" className={`${meta} inline-flex items-center gap-1.5 hover:text-foreground transition-colors duration-200 mb-3`}>
+          <Link href={home} className={`${meta} inline-flex items-center gap-1.5 hover:text-foreground transition-colors duration-200 mb-3`}>
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Projetos
           </Link>
           <h1 className="font-light tracking-[-0.025em] leading-[1.08] text-[clamp(1.75rem,5vw,2.25rem)] lg:text-[2.25rem]">{project.title}</h1>
@@ -150,7 +163,7 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
               onClick={(e) => {
                 if (!duration) return;
                 const r = e.currentTarget.getBoundingClientRect();
-                player.current?.seek(((e.clientX - r.left) / r.width) * duration, false);
+                player.current?.seek(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * duration, false);
               }}
             >
               <div className="absolute inset-x-0 top-1/2 h-px bg-foreground/20" />
@@ -169,7 +182,7 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
                       player.current?.seek(c.t);
                     }}
                     className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-5 min-w-5 px-1 rounded-full bg-brand-accent text-brand-dark text-[0.625rem] font-medium tabular-nums hover:scale-110 transition-transform duration-150"
-                    style={{ left: `${(c.t / duration) * 100}%` }}
+                    style={{ left: `${Math.min(100, Math.max(0, (c.t / duration) * 100))}%` }}
                   >
                     {i + 1}
                   </button>
@@ -203,14 +216,21 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
                   player.current?.pause();
                   if (draftT === null) setDraftT(player.current?.getTime() ?? time);
                 }}
-                onChange={(e) => setDraft(e.target.value)}
+                maxLength={2000}
+                onChange={(e) => {
+                  sentText.current = null;
+                  setDraft(e.target.value);
+                }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     addComment();
                   }
                 }}
               />
+              {draft.length > 1800 && (
+                <p className="text-[0.75rem] text-right tabular-nums text-[var(--muted)]">{draft.length}/2000</p>
+              )}
               <div className="flex items-center justify-between gap-3">
                 <button
                   type="button"
@@ -258,7 +278,7 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
                 {open && (
                   <button
                     type="button"
-                    onClick={() => void deleteComment(project.id, c.id)}
+                    onClick={() => deleteComment(project.id, c.id).catch(() => setErr("Não foi possível apagar o comentário. Tente de novo."))}
                     className="shrink-0 self-start opacity-60 lg:opacity-0 group-hover:opacity-60 hover:!opacity-100 focus:opacity-100 transition-opacity"
                     aria-label="Apagar comentário"
                   >
@@ -270,6 +290,11 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
           </ol>
 
           <div className="pt-5">
+            {err && (
+              <p role="alert" className="mb-3 text-[0.8125rem] text-red-300">
+                {err}
+              </p>
+            )}
             {open ? (
               <div className="flex flex-col gap-2.5">
                 <button type="button" className={`${goldButton} w-full`} onClick={() => setConfirm("aprovar")}>
@@ -279,7 +304,6 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
                   {used >= project.contractRounds ? "Pedir refação extra" : "Enviar pedido de refação"}
                   {comments.length > 0 && <span className="text-[var(--muted)]">({comments.length})</span>}
                 </button>
-                {err && <p className="text-[0.8125rem] text-red-300">{err}</p>}
                 <p className="text-[0.75rem] leading-relaxed text-[var(--muted)]">
                   {used >= project.contractRounds
                     ? `As ${project.contractRounds} refações do contrato já foram usadas. Uma rodada extra é combinada à parte.`
@@ -319,6 +343,7 @@ function Room({ project, author, readOnly }: { project: PortalProject; author: s
 function DecisionNote({ project, n, isCurrent }: { project: PortalProject; n: number; isCurrent: boolean }) {
   const v = project.versions.find((x) => x.n === n)!;
   if (!v.decision) return null;
+  const finalUrl = httpsUrl(project.finalDriveUrl);
   if (v.decision.type === "aprovado") {
     return (
       <div className="border border-emerald-400/30 bg-emerald-400/5 rounded-[3px] p-4 flex flex-col gap-3">
@@ -326,8 +351,8 @@ function DecisionNote({ project, n, isCurrent }: { project: PortalProject; n: nu
           <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" /> Aprovada por {v.decision.by}
         </p>
         <p className="text-[0.8125rem] text-[var(--muted)]">{formatDateTime(v.decision.at)}</p>
-        {project.finalDriveUrl ? (
-          <a href={project.finalDriveUrl} target="_blank" rel="noopener noreferrer" className={`${goldButton} w-full`}>
+        {finalUrl ? (
+          <a href={finalUrl} target="_blank" rel="noopener noreferrer" className={`${goldButton} w-full`}>
             Baixar o arquivo final no Drive
           </a>
         ) : (
@@ -339,7 +364,7 @@ function DecisionNote({ project, n, isCurrent }: { project: PortalProject; n: nu
   return (
     <div className="border border-[var(--line)] rounded-[3px] p-4">
       <p className="text-[0.9375rem]">
-        Pedido de refação enviado{v.decision.extra ? " (rodada extra)" : ""}.
+        Pedido de refação enviado{isExtraRound(project, n) ? " (rodada extra)" : ""}.
       </p>
       <p className="mt-1 text-[0.8125rem] text-[var(--muted)] leading-relaxed">
         {formatDateTime(v.decision.at)} por {v.decision.by}.{" "}
@@ -373,14 +398,14 @@ function ConfirmDialog({
   onConfirm: () => void;
 }) {
   const [ok, setOk] = useState(false);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onCancel]);
+  /* Enquanto grava, não fecha: a decisão não volta atrás. */
+  const cancel = () => {
+    if (!busy) onCancel();
+  };
+  useEscape(cancel);
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={onCancel}>
+    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={cancel}>
       <div
         role="dialog"
         aria-modal="true"
@@ -422,7 +447,7 @@ function ConfirmDialog({
           </>
         )}
         <div className="mt-6 flex gap-2 justify-end">
-          <button type="button" className={lineButton} onClick={onCancel}>
+          <button type="button" className={lineButton} disabled={busy} onClick={onCancel}>
             Voltar
           </button>
           <button type="button" className={goldButton} disabled={busy || (kind === "aprovar" && !ok)} onClick={onConfirm}>

@@ -21,8 +21,6 @@ export interface Decision {
   type: "aprovado" | "refacao";
   by: string;
   at: string;
-  /** Rodada fora do que o contrato prevê. */
-  extra?: boolean;
 }
 
 export interface PortalVersion {
@@ -54,17 +52,18 @@ export interface PortalClient {
   email: string;
 }
 
-export interface PortalData {
-  clients: PortalClient[];
-  projects: PortalProject[];
-}
-
 export function roundsUsed(p: PortalProject) {
   return p.versions.filter((v) => v.decision?.type === "refacao").length;
 }
 
 export function currentVersion(p: PortalProject) {
   return p.versions[p.versions.length - 1];
+}
+
+/** A refação da versão n passou do que o contrato prevê? Contado a partir das decisões, não do que o navegador gravou. */
+export function isExtraRound(p: PortalProject, n: number) {
+  const refacoes = p.versions.filter((v) => v.n <= n && v.decision?.type === "refacao");
+  return refacoes.some((v) => v.n === n) && refacoes.length > p.contractRounds;
 }
 
 export function projectStatus(p: PortalProject): ProjectStatus {
@@ -109,10 +108,22 @@ export function formatDateTime(iso: string) {
   });
 }
 
-/** Aceita link do YouTube (watch, youtu.be, shorts, embed) ou o ID puro. */
+/** Endereço https válido, ou null. Aceita sem o "https://". Barra "javascript:" e caminhos relativos. */
+export function httpsUrl(input: string | undefined): string | null {
+  const s = (input ?? "").trim();
+  if (!s) return null;
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`);
+    return u.protocol === "https:" && u.hostname.includes(".") ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Aceita link do YouTube (watch, youtu.be, shorts, embed, live, Studio) ou o ID puro. */
 export function parseYoutubeId(input: string): string | null {
   const s = input.trim();
   if (/^[\w-]{11}$/.test(s)) return s;
-  const m = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
+  const m = s.match(/(?:[?&]v=|youtu\.be\/|shorts\/|embed\/|live\/|studio\.youtube\.com\/video\/)([\w-]{11})(?=$|[?&#/])/);
   return m ? m[1] : null;
 }

@@ -8,6 +8,7 @@ import { sendEmailVerification } from "firebase/auth";
 import { Check, Copy, ExternalLink, Minus, Plus } from "lucide-react";
 import PortalShell, { RoundsMeter, StatusDot, field, goldButton, lineButton, meta } from "./PortalShell";
 import { Em } from "@/components/sala/ui";
+import { useEscape } from "./useEscape";
 import { useAuth } from "@/lib/portal/auth";
 import { ADMIN_EMAIL, auth } from "@/lib/portal/firebase";
 import {
@@ -16,10 +17,12 @@ import {
   publishVersion,
   resendInvite,
   setCommentDone,
+  type ProjectDoc,
   updateProject,
   useClients,
   useProject,
-  useProjectIds,
+  useProjects,
+  useProjectSummary,
 } from "@/lib/portal/db";
 import {
   type PortalClient,
@@ -27,6 +30,8 @@ import {
   currentVersion,
   formatDateTime,
   formatTime,
+  httpsUrl,
+  isExtraRound,
   parseYoutubeId,
   projectStatus,
   roundsUsed,
@@ -37,8 +42,9 @@ export default function AdminPanel() {
   const router = useRouter();
   const state = useAuth();
   const isAdmin = state.status === "in" && state.isAdmin;
-  const { items: ids } = useProjectIds(null, isAdmin);
-  const { items: clients } = useClients(isAdmin);
+  const { items: projects, error: projectsError } = useProjects(null, isAdmin);
+  const { items: clients, error: clientsError } = useClients(isAdmin);
+  const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [addingClient, setAddingClient] = useState(false);
@@ -50,7 +56,16 @@ export default function AdminPanel() {
   }, [state, router]);
 
   if (state.status === "in" && state.adminUnverified) return <VerifyGate />;
-  if (!isAdmin || !ids || !clients) return <PortalShell>{null}</PortalShell>;
+  if (projectsError || clientsError)
+    return (
+      <PortalShell who="Fabian · painel">
+        <p role="alert" className="py-16 text-[1rem] text-red-300">
+          Não foi possível carregar o painel. Atualize a página; se continuar, saia e entre de novo.
+        </p>
+      </PortalShell>
+    );
+  if (!isAdmin || !projects || !clients) return <PortalShell who={isAdmin ? "Fabian · painel" : undefined}>{null}</PortalShell>;
+  const ids = projects.map((p) => p.id);
 
   const current = selected && ids.includes(selected) ? selected : ids[0] ?? null;
 
@@ -76,11 +91,17 @@ export default function AdminPanel() {
         </div>
       </div>
 
+      {notice && (
+        <p role="alert" className="mb-6 text-[0.9375rem] text-red-300">
+          {notice}
+        </p>
+      )}
+
       {ids.length > 0 ? (
         <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 border-t border-[var(--line)] pb-12 flex-1">
           <ol className="lg:col-span-4 lg:border-r lg:border-[var(--line)] lg:pr-6">
-            {ids.map((id) => (
-              <ProjectListItem key={id} id={id} clients={clients} active={id === current} onSelect={() => setSelected(id)} />
+            {projects.map((p) => (
+              <ProjectListItem key={p.id} base={p} clients={clients} active={p.id === current} onSelect={() => setSelected(p.id)} />
             ))}
           </ol>
           <section className="lg:col-span-8 pt-6 lg:pt-8">{current && <ProjectDetail key={current} projectId={current} clients={clients} />}</section>
@@ -101,7 +122,8 @@ export default function AdminPanel() {
         <NewClient
           clients={clients}
           onCancel={() => setAddingClient(false)}
-          onCreated={(uid) => {
+          onCreated={(uid, emailed) => {
+            setNotice(emailed ? null : "Cliente cadastrado, mas o e-mail com o link não saiu. Use \"Reenviar link de senha\" na lista de clientes.");
             setLastClient(uid);
             setAddingClient(false);
             setCreating(true);
@@ -146,8 +168,13 @@ function VerifyGate() {
             className={goldButton}
             onClick={async () => {
               setMsg(null);
-              await auth.currentUser?.reload();
-              await auth.currentUser?.getIdToken(true);
+              try {
+                await auth.currentUser?.reload();
+                await auth.currentUser?.getIdToken(true);
+              } catch {
+                setMsg("Não foi possível conferir agora. Tente de novo.");
+                return;
+              }
               if (auth.currentUser?.emailVerified) window.location.reload();
               else setMsg("Ainda não aparece como confirmado. Confira se clicou no link do e-mail mais recente.");
             }}
@@ -159,8 +186,13 @@ function VerifyGate() {
             className={lineButton}
             disabled={sent}
             onClick={async () => {
-              if (auth.currentUser) await sendEmailVerification(auth.currentUser);
-              setSent(true);
+              setMsg(null);
+              try {
+                if (auth.currentUser) await sendEmailVerification(auth.currentUser);
+                setSent(true);
+              } catch {
+                setMsg("Não foi possível reenviar agora. Espere alguns minutos e tente de novo.");
+              }
             }}
           >
             {sent ? "E-mail reenviado" : "Reenviar o e-mail"}
@@ -171,8 +203,18 @@ function VerifyGate() {
   );
 }
 
-function ProjectListItem({ id, clients, active, onSelect }: { id: string; clients: PortalClient[]; active: boolean; onSelect: () => void }) {
-  const { project: p } = useProject(id);
+function ProjectListItem({
+  base,
+  clients,
+  active,
+  onSelect,
+}: {
+  base: ProjectDoc & { id: string };
+  clients: PortalClient[];
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const p = useProjectSummary(base);
   if (!p) return null;
   const st = projectStatus(p);
   const client = clients.find((c) => c.id === p.clientId);
@@ -202,6 +244,7 @@ function ProjectListItem({ id, clients, active, onSelect }: { id: string; client
 
 function ClientsList({ clients }: { clients: PortalClient[] }) {
   const [sent, setSent] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   if (clients.length === 0) return null;
   return (
     <div>
@@ -216,11 +259,16 @@ function ClientsList({ clients }: { clients: PortalClient[] }) {
               type="button"
               className="text-[0.8125rem] text-[var(--muted)] underline underline-offset-4 decoration-foreground/30 hover:text-foreground"
               onClick={async () => {
-                await resendInvite(c.email);
-                setSent(c.id);
+                setFailed(null);
+                try {
+                  await resendInvite(c.email);
+                  setSent(c.id);
+                } catch {
+                  setFailed(c.id);
+                }
               }}
             >
-              {sent === c.id ? "Link enviado" : "Reenviar link de senha"}
+              {failed === c.id ? "Não saiu. Tentar de novo" : sent === c.id ? "Link enviado" : "Reenviar link de senha"}
             </button>
           </li>
         ))}
@@ -247,6 +295,11 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
 
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [fail, setFail] = useState<string | null>(null);
+  const failed = (msg: string) => () => setFail(msg);
+  const notSaved = failed("A alteração não foi salva. Tente de novo.");
+  const driveUrl = httpsUrl(drive);
+  const badDrive = drive.trim() !== "" && !driveUrl;
 
   /** Comentários que o cliente já enviou (versões com decisão). */
   const sent = [...project.versions].reverse().filter((v) => v.decision);
@@ -258,7 +311,12 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
       .sort((a, b) => a.t - b.t)
       .map((c, i) => `${i + 1}. [${formatTime(c.t)}] ${c.text}`)
       .join("\n");
-    await navigator.clipboard.writeText(`${project.title} · V${lastRequest.n}\n${txt}`);
+    try {
+      await navigator.clipboard.writeText(`${project.title} · V${lastRequest.n}\n${txt}`);
+    } catch {
+      setFail("O navegador não deixou copiar. Selecione a lista e copie à mão.");
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1600);
   };
@@ -285,7 +343,7 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
                 aria-label="Menos uma refação no contrato"
                 className="press h-8 w-8 grid place-items-center border border-[var(--line)] rounded-l-[3px] hover:border-foreground/40 disabled:opacity-40"
                 disabled={project.contractRounds <= 0}
-                onClick={() => void updateProject(project.id, { contractRounds: Math.max(0, project.contractRounds - 1) })}
+                onClick={() => updateProject(project.id, { contractRounds: Math.max(0, project.contractRounds - 1) }).catch(notSaved)}
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
@@ -293,7 +351,7 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
                 type="button"
                 aria-label="Mais uma refação no contrato"
                 className="press h-8 w-8 grid place-items-center border border-l-0 border-[var(--line)] rounded-r-[3px] hover:border-foreground/40"
-                onClick={() => void updateProject(project.id, { contractRounds: project.contractRounds + 1 })}
+                onClick={() => updateProject(project.id, { contractRounds: project.contractRounds + 1 }).catch(notSaved)}
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
@@ -302,13 +360,19 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
         </div>
       </div>
 
+      {fail && (
+        <p role="alert" className="-mb-4 text-[0.875rem] text-red-300">
+          {fail}
+        </p>
+      )}
+
       {/* O que fazer agora */}
       {lastRequest && (
         <div className="border border-brand-accent/30 bg-brand-accent/[0.04] rounded-[3px] p-5 lg:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-3 mb-4">
             <h3 className="text-[1.125rem]">
               Refação pedida na V{lastRequest.n}
-              {lastRequest.decision?.extra && <span className="text-red-300"> · rodada extra</span>}
+              {isExtraRound(project, lastRequest.n) && <span className="text-red-300"> · rodada extra</span>}
             </h3>
             <span className="text-[0.8125rem] text-[var(--muted)]">
               {lastRequest.decision?.by} · {formatDateTime(lastRequest.decision!.at)}
@@ -322,7 +386,7 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
                   <input
                     type="checkbox"
                     checked={!!c.done}
-                    onChange={() => void setCommentDone(project.id, c.id, !c.done)}
+                    onChange={() => setCommentDone(project.id, c.id, !c.done).catch(notSaved)}
                     className="mt-1 accent-[#C5A059] h-4 w-4"
                     aria-label={`Marcar o comentário ${i + 1} como ajustado`}
                   />
@@ -359,10 +423,13 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
               disabled={!linkId || busy}
               onClick={async () => {
                 setBusy(true);
+                setFail(null);
                 try {
                   await publishVersion(project, linkId!, note.trim());
                   setLink("");
                   setNote("");
+                } catch {
+                  setFail("A versão não foi publicada. Tente de novo.");
                 } finally {
                   setBusy(false);
                 }
@@ -390,8 +457,16 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
           <button
             type="button"
             className={lineButton}
+            disabled={badDrive}
             onClick={async () => {
-              await updateProject(project.id, { finalDriveUrl: drive.trim() });
+              setFail(null);
+              try {
+                await updateProject(project.id, { finalDriveUrl: driveUrl ?? "" });
+              } catch {
+                notSaved();
+                return;
+              }
+              setDrive(driveUrl ?? "");
               setSaved(true);
               setTimeout(() => setSaved(false), 1600);
             }}
@@ -399,6 +474,7 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
             {saved ? "Salvo" : "Salvar"}
           </button>
         </div>
+        {badDrive && <p className="text-[0.8125rem] text-red-300">Cole o link completo, começando com https://.</p>}
       </div>
 
       {/* Histórico */}
@@ -452,9 +528,13 @@ function NewProject({
   const [rounds, setRounds] = useState(2);
   const [link, setLink] = useState("");
   const id = parseYoutubeId(link);
+  const cancel = () => {
+    if (!busy) onCancel();
+  };
+  useEscape(cancel);
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={onCancel}>
+    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={cancel}>
       <form
         role="dialog"
         aria-modal="true"
@@ -498,7 +578,15 @@ function NewProject({
         </label>
         <label className="flex flex-col gap-2">
           <span className={meta}>Refações no contrato</span>
-          <input className={field} type="number" min={0} max={10} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} />
+          <input
+            className={field}
+            type="number"
+            min={0}
+            max={10}
+            step={1}
+            value={rounds}
+            onChange={(e) => setRounds(Math.min(10, Math.max(0, Math.floor(Number(e.target.value) || 0))))}
+          />
         </label>
         <label className="flex flex-col gap-2">
           <span className={meta}>V1 (link não listado do YouTube)</span>
@@ -506,7 +594,7 @@ function NewProject({
         </label>
         {err && <p className="text-[0.8125rem] text-red-300">{err}</p>}
         <div className="mt-2 flex gap-2 justify-end">
-          <button type="button" className={lineButton} onClick={onCancel}>
+          <button type="button" className={lineButton} disabled={busy} onClick={onCancel}>
             Cancelar
           </button>
           <button type="submit" className={goldButton} disabled={busy || !title.trim() || !id}>
@@ -518,7 +606,15 @@ function NewProject({
   );
 }
 
-function NewClient({ clients, onCancel, onCreated }: { clients: PortalClient[]; onCancel: () => void; onCreated: (uid: string) => void }) {
+function NewClient({
+  clients,
+  onCancel,
+  onCreated,
+}: {
+  clients: PortalClient[];
+  onCancel: () => void;
+  onCreated: (uid: string, emailed: boolean) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [company, setCompany] = useState("");
@@ -527,9 +623,13 @@ function NewClient({ clients, onCancel, onCreated }: { clients: PortalClient[]; 
   const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
   const taken = clients.some((c) => c.email.toLowerCase() === email.trim().toLowerCase());
   const ok = company.trim() && contact.trim() && emailOk && !taken;
+  const cancel = () => {
+    if (!busy) onCancel();
+  };
+  useEscape(cancel);
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={onCancel}>
+    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={cancel}>
       <form
         role="dialog"
         aria-modal="true"
@@ -541,13 +641,13 @@ function NewClient({ clients, onCancel, onCreated }: { clients: PortalClient[]; 
           setBusy(true);
           setErr(null);
           try {
-            const uid = await inviteClient({ company: company.trim(), contact: contact.trim(), email: email.trim() });
-            onCreated(uid);
+            const { uid, emailed } = await inviteClient({ company: company.trim(), contact: contact.trim(), email: email.trim() });
+            onCreated(uid, emailed);
           } catch (e2) {
             const code = e2 instanceof FirebaseError ? e2.code : "";
             setErr(
               code === "auth/email-already-in-use"
-                ? "Esse e-mail já tem uma conta na área do cliente. Use outro e-mail ou fale comigo para recuperar o cadastro."
+                ? "Esse e-mail já tem uma conta. Se ele não aparece na lista de clientes, apague o usuário no console do Firebase (Authentication > Usuários) e cadastre de novo."
                 : "Não foi possível cadastrar. Tente de novo.",
             );
             setBusy(false);
@@ -560,11 +660,11 @@ function NewClient({ clients, onCancel, onCreated }: { clients: PortalClient[]; 
         </h2>
         <label className="flex flex-col gap-2">
           <span className={meta}>Empresa</span>
-          <input className={field} value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Ex.: Copelmi" />
+          <input className={field} maxLength={120} value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Ex.: Copelmi" />
         </label>
         <label className="flex flex-col gap-2">
           <span className={meta}>Quem aprova</span>
-          <input className={field} value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Nome da pessoa" />
+          <input className={field} maxLength={120} value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Nome da pessoa" />
         </label>
         <label className="flex flex-col gap-2">
           <span className={meta}>E-mail de acesso</span>
@@ -576,7 +676,7 @@ function NewClient({ clients, onCancel, onCreated }: { clients: PortalClient[]; 
           O cliente recebe neste e-mail um link para criar a própria senha. Depois é só ele entrar em fabian.art.br/cliente.
         </p>
         <div className="mt-2 flex gap-2 justify-end">
-          <button type="button" className={lineButton} onClick={onCancel}>
+          <button type="button" className={lineButton} disabled={busy} onClick={onCancel}>
             Cancelar
           </button>
           <button type="submit" className={goldButton} disabled={busy || !ok}>
