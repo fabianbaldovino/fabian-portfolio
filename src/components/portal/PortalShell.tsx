@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { setSession, usePortalData } from "@/lib/portal/store";
+import { signOut } from "firebase/auth";
+import { auth } from "@/lib/portal/firebase";
 
 export const meta = "text-[0.6875rem] uppercase tracking-[0.14em] text-[var(--muted)]";
 export const goldButton =
@@ -25,27 +26,10 @@ export default function PortalShell({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const { reset } = usePortalData();
 
   return (
     <div className="sala portal relative isolate flex flex-col min-h-[100svh] px-5 md:px-8 lg:px-[clamp(24px,3vw,48px)] bg-background">
       <div aria-hidden="true" className="sala-grain pointer-events-none fixed inset-0 z-50" />
-
-      <div className="-mx-5 md:-mx-8 lg:-mx-[clamp(24px,3vw,48px)] px-5 md:px-8 lg:px-[clamp(24px,3vw,48px)] py-2 bg-brand-accent/10 border-b border-brand-accent/25 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[0.8125rem] text-foreground/85">
-        <span>
-          <strong className="font-medium text-brand-accent">Protótipo.</strong> Dados de exemplo, salvos só neste navegador.
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            reset();
-            router.refresh();
-          }}
-          className="underline underline-offset-4 decoration-foreground/30 hover:decoration-foreground"
-        >
-          Recomeçar o exemplo
-        </button>
-      </div>
 
       <header className="border-b border-[var(--line)]">
         <nav className="flex items-center justify-between h-16" aria-label="Área do cliente">
@@ -58,13 +42,13 @@ export default function PortalShell({
               Área do cliente
             </span>
           </Link>
-          {who && (
+          {who !== undefined && (
             <div className="flex items-center gap-4 text-[0.875rem]">
               <span className="hidden sm:inline text-[var(--muted)]">{who}</span>
               <button
                 type="button"
-                onClick={() => {
-                  setSession(null);
+                onClick={async () => {
+                  await signOut(auth);
                   router.push("/cliente");
                 }}
                 className="text-[var(--muted)] hover:text-foreground transition-colors duration-200"

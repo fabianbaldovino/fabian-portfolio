@@ -6,9 +6,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, Clock, Trash2 } from "lucide-react";
 import PortalShell, { RoundsMeter, StatusDot, field, goldButton, lineButton, meta } from "./PortalShell";
 import YouTubePlayer, { type PlayerHandle } from "./YouTubePlayer";
-import { uid, usePortalData, useSession } from "@/lib/portal/store";
+import { useAuth } from "@/lib/portal/auth";
+import { addComment as addCommentDb, decide as decideDb, deleteComment, useClient, useProject } from "@/lib/portal/db";
 import {
-  type PortalComment,
   type PortalProject,
   currentVersion,
   formatDateTime,
@@ -20,20 +20,20 @@ import {
 
 export default function ReviewRoom({ projectId }: { projectId: string }) {
   const router = useRouter();
-  const session = useSession();
-  const { data, update } = usePortalData();
+  const state = useAuth();
+  const uid = state.status === "in" ? state.user.uid : null;
+  const { project, error } = useProject(uid ? projectId : null);
+  const client = useClient(project?.clientId ?? null);
 
   useEffect(() => {
-    if (session === null) router.replace("/cliente");
-  }, [session, router]);
+    if (state.status === "out") router.replace("/cliente");
+  }, [state, router]);
 
-  const project = data?.projects.find((p) => p.id === projectId);
-  const client = data?.clients.find((c) => c.id === project?.clientId);
-
-  if (!session || !data) return <PortalShell>{null}</PortalShell>;
-  if (!project || !client || (session.role === "cliente" && session.clientId !== project.clientId)) {
+  if (state.status !== "in" || project === undefined && !error) return <PortalShell>{null}</PortalShell>;
+  const isAdmin = state.isAdmin;
+  if (!project || error) {
     return (
-      <PortalShell>
+      <PortalShell who="">
         <div className="py-16">
           <p className="text-[1.125rem]">Projeto não encontrado.</p>
           <Link href="/cliente/projetos" className="mt-4 inline-block underline underline-offset-4">
@@ -44,27 +44,22 @@ export default function ReviewRoom({ projectId }: { projectId: string }) {
     );
   }
 
+  const author = client?.contact ?? state.user.email ?? "Cliente";
   return (
-    <PortalShell who={`${client.contact} · ${client.company}`}>
-      <Room key={project.id} project={project} author={client.contact} update={update} />
+    <PortalShell who={isAdmin ? "Fabian · vendo como o cliente" : client ? `${client.contact} · ${client.company}` : ""}>
+      <Room key={`${project.id}-${project.versions.length}`} project={project} author={author} readOnly={isAdmin} />
     </PortalShell>
   );
 }
 
-function Room({
-  project,
-  author,
-  update,
-}: {
-  project: PortalProject;
-  author: string;
-  update: ReturnType<typeof usePortalData>["update"];
-}) {
+function Room({ project, author, readOnly }: { project: PortalProject; author: string; readOnly: boolean }) {
   const latest = currentVersion(project);
   const [viewN, setViewN] = useState(latest.n);
   const version = project.versions.find((v) => v.n === viewN) ?? latest;
   const isCurrent = version.n === latest.n;
-  const open = isCurrent && !version.decision;
+  const open = isCurrent && !version.decision && !readOnly;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   const player = useRef<PlayerHandle>(null);
   const [time, setTime] = useState(0);
@@ -77,30 +72,31 @@ function Room({
   const status = projectStatus(project);
   const comments = useMemo(() => [...version.comments].sort((a, b) => a.t - b.t), [version.comments]);
 
-  const mutateVersion = (fn: (c: PortalComment[]) => PortalComment[]) =>
-    update((d) => {
-      const p = d.projects.find((x) => x.id === project.id)!;
-      const v = p.versions.find((x) => x.n === version.n)!;
-      v.comments = fn(v.comments);
-      return d;
-    });
-
-  const addComment = () => {
+  const addComment = async () => {
     const text = draft.trim();
     if (!text) return;
     const t = draftT ?? player.current?.getTime() ?? time;
-    mutateVersion((c) => [...c, { id: uid(), t, text, author, at: new Date().toISOString() }]);
     setDraft("");
     setDraftT(null);
+    try {
+      await addCommentDb(project.id, version.n, t, text, author);
+    } catch {
+      setDraft(text);
+      setErr("O comentário não foi salvo. Tente de novo.");
+    }
   };
 
-  const decide = (type: "aprovado" | "refacao") =>
-    update((d) => {
-      const p = d.projects.find((x) => x.id === project.id)!;
-      const v = p.versions.find((x) => x.n === version.n)!;
-      v.decision = { type, by: author, at: new Date().toISOString(), extra: type === "refacao" && used >= p.contractRounds };
-      return d;
-    });
+  const decideNow = async (type: "aprovado" | "refacao") => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await decideDb(project.id, version.n, type, author, type === "refacao" && used >= project.contractRounds);
+    } catch {
+      setErr("Não foi possível registrar. Atualize a página e tente de novo.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <>
@@ -262,7 +258,7 @@ function Room({
                 {open && (
                   <button
                     type="button"
-                    onClick={() => mutateVersion((cs) => cs.filter((x) => x.id !== c.id))}
+                    onClick={() => void deleteComment(project.id, c.id)}
                     className="shrink-0 self-start opacity-60 lg:opacity-0 group-hover:opacity-60 hover:!opacity-100 focus:opacity-100 transition-opacity"
                     aria-label="Apagar comentário"
                   >
@@ -283,12 +279,15 @@ function Room({
                   {used >= project.contractRounds ? "Pedir refação extra" : "Enviar pedido de refação"}
                   {comments.length > 0 && <span className="text-[var(--muted)]">({comments.length})</span>}
                 </button>
+                {err && <p className="text-[0.8125rem] text-red-300">{err}</p>}
                 <p className="text-[0.75rem] leading-relaxed text-[var(--muted)]">
                   {used >= project.contractRounds
                     ? `As ${project.contractRounds} refações do contrato já foram usadas. Uma rodada extra é combinada à parte.`
                     : "Os comentários só chegam ao Fabian quando você envia o pedido. Cada envio conta como uma refação."}
                 </p>
               </div>
+            ) : readOnly && !version.decision ? (
+              <p className="text-[0.875rem] text-[var(--muted)]">Você está vendo como o cliente. Só ele comenta e aprova.</p>
             ) : (
               <DecisionNote project={project} n={version.n} isCurrent={isCurrent} />
             )}
@@ -305,9 +304,10 @@ function Room({
           extra={used >= project.contractRounds}
           usedAfter={used + 1}
           total={project.contractRounds}
+          busy={busy}
           onCancel={() => setConfirm(null)}
-          onConfirm={() => {
-            decide(confirm === "aprovar" ? "aprovado" : "refacao");
+          onConfirm={async () => {
+            await decideNow(confirm === "aprovar" ? "aprovado" : "refacao");
             setConfirm(null);
           }}
         />
@@ -357,9 +357,11 @@ function ConfirmDialog({
   extra,
   usedAfter,
   total,
+  busy,
   onCancel,
   onConfirm,
 }: {
+  busy: boolean;
   kind: "aprovar" | "refacao";
   versionN: number;
   author: string;
@@ -423,7 +425,7 @@ function ConfirmDialog({
           <button type="button" className={lineButton} onClick={onCancel}>
             Voltar
           </button>
-          <button type="button" className={goldButton} disabled={kind === "aprovar" && !ok} onClick={onConfirm}>
+          <button type="button" className={goldButton} disabled={busy || (kind === "aprovar" && !ok)} onClick={onConfirm}>
             {kind === "aprovar" ? "Aprovar" : "Enviar pedido"}
           </button>
         </div>

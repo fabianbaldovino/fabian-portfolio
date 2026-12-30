@@ -2,36 +2,80 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import PortalShell, { field, goldButton, lineButton, meta } from "./PortalShell";
+import { FirebaseError } from "firebase/app";
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+} from "firebase/auth";
+import PortalShell, { field, goldButton, meta } from "./PortalShell";
 import { Em } from "@/components/sala/ui";
-import { getSession, setSession, usePortalData } from "@/lib/portal/store";
+import { ADMIN_EMAIL, auth, inviteAuth } from "@/lib/portal/firebase";
+import { useAuth } from "@/lib/portal/auth";
+
+function authMessage(e: unknown) {
+  const code = e instanceof FirebaseError ? e.code : "";
+  if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found")
+    return "E-mail ou senha não conferem.";
+  if (code === "auth/too-many-requests") return "Muitas tentativas. Espere alguns minutos e tente de novo.";
+  if (code === "auth/invalid-email") return "Confira o e-mail.";
+  if (code === "auth/network-request-failed") return "Sem conexão. Tente de novo.";
+  return "Não deu certo. Tente de novo em instantes.";
+}
 
 export default function LoginForm() {
   const router = useRouter();
-  const { data } = usePortalData();
-  const [email, setEmail] = useState("mariana@quickhouse.com.br");
-  const [senha, setSenha] = useState("exemplo123");
-  const [erro, setErro] = useState("");
+  const state = useAuth();
+  const [mode, setMode] = useState<"entrar" | "senha">("entrar");
+  const [email, setEmail] = useState("");
+  const [senha, setSenha] = useState("");
+  const [msg, setMsg] = useState<{ kind: "erro" | "ok"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const s = getSession();
-    if (s) router.replace(s.role === "admin" ? "/cliente/painel" : "/cliente/projetos");
-  }, [router]);
+    if (state.status !== "in") return;
+    router.replace(state.isAdmin || state.adminUnverified ? "/cliente/painel" : "/cliente/projetos");
+  }, [state, router]);
 
-  const entrar = (e: React.FormEvent) => {
+  const entrar = async (e: React.FormEvent) => {
     e.preventDefault();
-    const client = data?.clients.find((c) => c.email.toLowerCase() === email.trim().toLowerCase());
-    if (email.trim().toLowerCase() === "contato@fabian.art.br") {
-      setSession({ role: "admin" });
-      router.push("/cliente/painel");
-      return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), senha);
+    } catch (err) {
+      setMsg({ kind: "erro", text: authMessage(err) });
+    } finally {
+      setBusy(false);
     }
-    if (!client || !senha) {
-      setErro("E-mail ou senha não conferem.");
-      return;
+  };
+
+  /** Primeiro acesso ou senha esquecida: o Firebase manda o link por e-mail. */
+  const pedirSenha = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const addr = email.trim().toLowerCase();
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (addr === ADMIN_EMAIL) {
+        // Primeira vez do Fabian: cria a conta e manda a confirmação do e-mail.
+        try {
+          const second = inviteAuth();
+          const cred = await createUserWithEmailAndPassword(second, addr, crypto.getRandomValues(new Uint32Array(6)).join("-") + "Aa!");
+          await sendEmailVerification(cred.user);
+          await second.signOut();
+        } catch (err) {
+          if (!(err instanceof FirebaseError && err.code === "auth/email-already-in-use")) throw err;
+        }
+      }
+      await sendPasswordResetEmail(auth, addr);
+      setMsg({ kind: "ok", text: `Se ${addr} tiver acesso, o link para criar a senha chega em instantes. Confira também o spam.` });
+    } catch (err) {
+      setMsg({ kind: "erro", text: authMessage(err) });
+    } finally {
+      setBusy(false);
     }
-    setSession({ role: "cliente", clientId: client.id });
-    router.push("/cliente/projetos");
   };
 
   return (
@@ -48,45 +92,50 @@ export default function LoginForm() {
           </p>
         </div>
 
-        <form onSubmit={entrar} className="lg:col-span-5 lg:col-start-8 border-t lg:border-t-0 lg:border-l border-[var(--line)] pt-10 lg:pt-0 lg:pl-10 flex flex-col gap-5">
+        <form
+          onSubmit={mode === "entrar" ? entrar : pedirSenha}
+          className="lg:col-span-5 lg:col-start-8 border-t lg:border-t-0 lg:border-l border-[var(--line)] pt-10 lg:pt-0 lg:pl-10 flex flex-col gap-5"
+        >
+          {mode === "senha" && (
+            <p className="text-[0.9375rem] leading-relaxed text-foreground/85">
+              Primeiro acesso ou esqueceu a senha? Digite o seu e-mail e enviamos um link para você criar uma senha nova.
+            </p>
+          )}
           <label className="flex flex-col gap-2">
             <span className={meta}>E-mail</span>
-            <input className={field} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input className={field} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
-          <label className="flex flex-col gap-2">
-            <span className={meta}>Senha</span>
-            <input className={field} type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} />
-          </label>
-          {erro && <p className="text-[0.875rem] text-red-300">{erro}</p>}
-          <button type="submit" className={`${goldButton} w-full mt-1`}>
-            Entrar
+          {mode === "entrar" && (
+            <label className="flex flex-col gap-2">
+              <span className={meta}>Senha</span>
+              <input
+                className={field}
+                type="password"
+                required
+                autoComplete="current-password"
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+              />
+            </label>
+          )}
+          {msg && (
+            <p role="status" className={`text-[0.875rem] leading-relaxed ${msg.kind === "erro" ? "text-red-300" : "text-emerald-300"}`}>
+              {msg.text}
+            </p>
+          )}
+          <button type="submit" disabled={busy || state.status === "loading"} className={`${goldButton} w-full mt-1`}>
+            {busy ? "Aguarde…" : mode === "entrar" ? "Entrar" : "Enviar link"}
           </button>
-
-          <div className="mt-4 pt-5 border-t border-[var(--line)] flex flex-col gap-3">
-            <p className="text-[0.8125rem] text-[var(--muted)]">Para testar o protótipo:</p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={lineButton}
-                onClick={() => {
-                  setSession({ role: "cliente", clientId: "quick-house" });
-                  router.push("/cliente/projetos");
-                }}
-              >
-                Entrar como cliente
-              </button>
-              <button
-                type="button"
-                className={lineButton}
-                onClick={() => {
-                  setSession({ role: "admin" });
-                  router.push("/cliente/painel");
-                }}
-              >
-                Entrar como Fabian
-              </button>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setMode(mode === "entrar" ? "senha" : "entrar");
+              setMsg(null);
+            }}
+            className="self-start text-[0.875rem] text-[var(--muted)] underline underline-offset-4 decoration-foreground/30 hover:text-foreground hover:decoration-foreground transition-colors duration-200"
+          >
+            {mode === "entrar" ? "Primeiro acesso ou esqueci a senha" : "Voltar para entrar"}
+          </button>
         </form>
       </div>
     </PortalShell>

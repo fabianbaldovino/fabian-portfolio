@@ -1,7 +1,6 @@
 /**
- * Área do cliente (protótipo): modelo de dados.
- * No protótipo tudo vive no navegador (localStorage). Na versão real, estas
- * mesmas formas vão para o Firestore (plano gratuito), com o login do Firebase Auth.
+ * Área do cliente: o formato que as telas usam. O Firestore guarda isso em
+ * partes (projeto, comentários, decisões) e src/lib/portal/db.ts monta de volta.
  */
 
 export type ProjectStatus = "aguardando" | "em_refacao" | "aprovado";
@@ -12,6 +11,7 @@ export interface PortalComment {
   t: number;
   text: string;
   author: string;
+  authorUid?: string;
   at: string;
   /** Fabian marca como feito no painel. */
   done?: boolean;

@@ -3,13 +3,26 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { FirebaseError } from "firebase/app";
+import { sendEmailVerification } from "firebase/auth";
 import { Check, Copy, ExternalLink, Minus, Plus } from "lucide-react";
 import PortalShell, { RoundsMeter, StatusDot, field, goldButton, lineButton, meta } from "./PortalShell";
 import { Em } from "@/components/sala/ui";
-import { usePortalData, useSession } from "@/lib/portal/store";
+import { useAuth } from "@/lib/portal/auth";
+import { ADMIN_EMAIL, auth } from "@/lib/portal/firebase";
+import {
+  createProject,
+  inviteClient,
+  publishVersion,
+  resendInvite,
+  setCommentDone,
+  updateProject,
+  useClients,
+  useProject,
+  useProjectIds,
+} from "@/lib/portal/db";
 import {
   type PortalClient,
-  type PortalData,
   type PortalProject,
   currentVersion,
   formatDateTime,
@@ -22,20 +35,24 @@ import {
 
 export default function AdminPanel() {
   const router = useRouter();
-  const session = useSession();
-  const { data, update } = usePortalData();
+  const state = useAuth();
+  const isAdmin = state.status === "in" && state.isAdmin;
+  const { items: ids } = useProjectIds(null, isAdmin);
+  const { items: clients } = useClients(isAdmin);
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [addingClient, setAddingClient] = useState(false);
+  const [lastClient, setLastClient] = useState<string | null>(null);
 
   useEffect(() => {
-    if (session === null || (session && session.role !== "admin")) router.replace("/cliente");
-  }, [session, router]);
+    if (state.status === "out") router.replace("/cliente");
+    if (state.status === "in" && !state.isAdmin && !state.adminUnverified) router.replace("/cliente/projetos");
+  }, [state, router]);
 
-  if (!session || session.role !== "admin" || !data) return <PortalShell>{null}</PortalShell>;
+  if (state.status === "in" && state.adminUnverified) return <VerifyGate />;
+  if (!isAdmin || !ids || !clients) return <PortalShell>{null}</PortalShell>;
 
-  const project = data.projects.find((p) => p.id === (selected ?? data.projects[0]?.id));
-  const pending = data.projects.filter((p) => projectStatus(p) === "em_refacao").length;
+  const current = selected && ids.includes(selected) ? selected : ids[0] ?? null;
 
   return (
     <PortalShell who="Fabian · painel">
@@ -46,59 +63,46 @@ export default function AdminPanel() {
             Projetos em <Em>revisão</Em>
           </h1>
           <p className="mt-2 text-[0.9375rem] text-[var(--muted)]">
-            {pending > 0 ? `${pending} ${pending === 1 ? "projeto com refação pedida" : "projetos com refação pedida"}` : "Nenhuma refação pendente"}
+            {ids.length === 0 ? "Nenhum projeto ainda. Comece cadastrando um cliente." : `${ids.length} ${ids.length === 1 ? "projeto" : "projetos"} · ${clients.length} ${clients.length === 1 ? "cliente" : "clientes"}`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={lineButton} onClick={() => setAddingClient(true)}>
             <Plus className="h-4 w-4" aria-hidden="true" /> Novo cliente
           </button>
-          <button type="button" className={lineButton} onClick={() => setCreating(true)}>
+          <button type="button" className={lineButton} disabled={clients.length === 0} onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4" aria-hidden="true" /> Novo projeto
           </button>
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 border-t border-[var(--line)] pb-12 flex-1">
-        <ol className="lg:col-span-4 lg:border-r lg:border-[var(--line)] lg:pr-6">
-          {data.projects.map((p) => {
-            const st = projectStatus(p);
-            const client = data.clients.find((c) => c.id === p.clientId);
-            const active = p.id === project?.id;
-            return (
-              <li key={p.id} className="border-b border-[var(--line)]">
-                <button
-                  type="button"
-                  onClick={() => setSelected(p.id)}
-                  className={`w-full text-left py-4 pl-3 -ml-3 border-l-2 transition-colors duration-200 ${
-                    active ? "border-brand-accent" : "border-transparent hover:border-foreground/20"
-                  }`}
-                >
-                  <span className={`${meta} block`}>{client?.company}</span>
-                  <span className="block mt-1 text-[1.0625rem]">{p.title}</span>
-                  <span className="mt-2 flex items-center justify-between gap-3 text-[0.8125rem] text-[var(--muted)]">
-                    <span className="flex items-center gap-2">
-                      <StatusDot status={st} /> {statusLabelAdmin[st]} · V{currentVersion(p).n}
-                    </span>
-                    <span className="tabular-nums">
-                      {roundsUsed(p)}/{p.contractRounds} refações
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+      {ids.length > 0 ? (
+        <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 border-t border-[var(--line)] pb-12 flex-1">
+          <ol className="lg:col-span-4 lg:border-r lg:border-[var(--line)] lg:pr-6">
+            {ids.map((id) => (
+              <ProjectListItem key={id} id={id} clients={clients} active={id === current} onSelect={() => setSelected(id)} />
+            ))}
+          </ol>
+          <section className="lg:col-span-8 pt-6 lg:pt-8">{current && <ProjectDetail key={current} projectId={current} clients={clients} />}</section>
+        </div>
+      ) : (
+        <div className="border-t border-[var(--line)] py-10 flex-1">
+          <ClientsList clients={clients} />
+        </div>
+      )}
 
-        <section className="lg:col-span-8 pt-6 lg:pt-8">{project && <ProjectDetail key={project.id} project={project} data={data} update={update} />}</section>
-      </div>
+      {ids.length > 0 && clients.length > 0 && (
+        <div className="border-t border-[var(--line)] py-10">
+          <ClientsList clients={clients} />
+        </div>
+      )}
 
       {addingClient && (
         <NewClient
-          data={data}
+          clients={clients}
           onCancel={() => setAddingClient(false)}
-          onCreate={(c) => {
-            update((d) => ({ ...d, clients: [...d.clients, c] }));
+          onCreated={(uid) => {
+            setLastClient(uid);
             setAddingClient(false);
             setCreating(true);
           }}
@@ -107,11 +111,11 @@ export default function AdminPanel() {
 
       {creating && (
         <NewProject
-          data={data}
+          clients={clients}
+          initialClient={lastClient}
           onCancel={() => setCreating(false)}
-          onCreate={(p) => {
-            update((d) => ({ ...d, projects: [p, ...d.projects] }));
-            setSelected(p.id);
+          onCreated={(id) => {
+            setSelected(id);
             setCreating(false);
           }}
         />
@@ -120,16 +124,115 @@ export default function AdminPanel() {
   );
 }
 
-function ProjectDetail({
-  project,
-  data,
-  update,
-}: {
-  project: PortalProject;
-  data: PortalData;
-  update: ReturnType<typeof usePortalData>["update"];
-}) {
-  const client = data.clients.find((c) => c.id === project.clientId)!;
+function VerifyGate() {
+  const [sent, setSent] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <PortalShell who="Fabian">
+      <div className="py-16 max-w-[560px] flex flex-col gap-5">
+        <h1 className="text-[2rem] font-light tracking-[-0.02em]">Confirme o seu e-mail</h1>
+        <p className="text-[1rem] leading-relaxed text-foreground/85">
+          O painel só abre depois que o endereço {ADMIN_EMAIL} for confirmado. Abra o e-mail do Firebase na caixa contato@ (ou no Gmail, que recebe a
+          cópia), clique no link e volte aqui.
+        </p>
+        {msg && <p className="text-[0.875rem] text-red-300">{msg}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={goldButton}
+            onClick={async () => {
+              setMsg(null);
+              await auth.currentUser?.reload();
+              await auth.currentUser?.getIdToken(true);
+              if (auth.currentUser?.emailVerified) window.location.reload();
+              else setMsg("Ainda não aparece como confirmado. Confira se clicou no link do e-mail mais recente.");
+            }}
+          >
+            Já confirmei
+          </button>
+          <button
+            type="button"
+            className={lineButton}
+            disabled={sent}
+            onClick={async () => {
+              if (auth.currentUser) await sendEmailVerification(auth.currentUser);
+              setSent(true);
+            }}
+          >
+            {sent ? "E-mail reenviado" : "Reenviar o e-mail"}
+          </button>
+        </div>
+      </div>
+    </PortalShell>
+  );
+}
+
+function ProjectListItem({ id, clients, active, onSelect }: { id: string; clients: PortalClient[]; active: boolean; onSelect: () => void }) {
+  const { project: p } = useProject(id);
+  if (!p) return null;
+  const st = projectStatus(p);
+  const client = clients.find((c) => c.id === p.clientId);
+  return (
+    <li className="border-b border-[var(--line)]">
+      <button
+        type="button"
+        onClick={onSelect}
+        className={`w-full text-left py-4 pl-3 -ml-3 border-l-2 transition-colors duration-200 ${
+          active ? "border-brand-accent" : "border-transparent hover:border-foreground/20"
+        }`}
+      >
+        <span className={`${meta} block`}>{client?.company ?? "Cliente"}</span>
+        <span className="block mt-1 text-[1.0625rem]">{p.title}</span>
+        <span className="mt-2 flex items-center justify-between gap-3 text-[0.8125rem] text-[var(--muted)]">
+          <span className="flex items-center gap-2">
+            <StatusDot status={st} /> {statusLabelAdmin[st]} · V{currentVersion(p).n}
+          </span>
+          <span className="tabular-nums">
+            {roundsUsed(p)}/{p.contractRounds} refações
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function ClientsList({ clients }: { clients: PortalClient[] }) {
+  const [sent, setSent] = useState<string | null>(null);
+  if (clients.length === 0) return null;
+  return (
+    <div>
+      <h2 className="text-[1.125rem] mb-3">Clientes</h2>
+      <ol className="border-t border-[var(--line)]">
+        {clients.map((c) => (
+          <li key={c.id} className="py-3 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[0.9375rem]">
+            <span>
+              {c.company} <span className="text-[var(--muted)]">· {c.contact} · {c.email}</span>
+            </span>
+            <button
+              type="button"
+              className="text-[0.8125rem] text-[var(--muted)] underline underline-offset-4 decoration-foreground/30 hover:text-foreground"
+              onClick={async () => {
+                await resendInvite(c.email);
+                setSent(c.id);
+              }}
+            >
+              {sent === c.id ? "Link enviado" : "Reenviar link de senha"}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function ProjectDetail({ projectId, clients }: { projectId: string; clients: PortalClient[] }) {
+  const { project } = useProject(projectId);
+  if (!project) return null;
+  return <ProjectDetailInner key={project.versions.length} project={project} clients={clients} />;
+}
+
+function ProjectDetailInner({ project, clients }: { project: PortalProject; clients: PortalClient[] }) {
+  const client = clients.find((c) => c.id === project.clientId) ?? { company: "Cliente", contact: "" };
   const latest = currentVersion(project);
   const st = projectStatus(project);
   const [link, setLink] = useState("");
@@ -138,11 +241,8 @@ function ProjectDetail({
   const [copied, setCopied] = useState(false);
   const linkId = parseYoutubeId(link);
 
-  const edit = (fn: (p: PortalProject) => void) =>
-    update((d) => {
-      fn(d.projects.find((x) => x.id === project.id)!);
-      return d;
-    });
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   /** Comentários que o cliente já enviou (versões com decisão). */
   const sent = [...project.versions].reverse().filter((v) => v.decision);
@@ -181,7 +281,7 @@ function ProjectDetail({
                 aria-label="Menos uma refação no contrato"
                 className="press h-8 w-8 grid place-items-center border border-[var(--line)] rounded-l-[3px] hover:border-foreground/40 disabled:opacity-40"
                 disabled={project.contractRounds <= 0}
-                onClick={() => edit((p) => (p.contractRounds = Math.max(0, p.contractRounds - 1)))}
+                onClick={() => void updateProject(project.id, { contractRounds: Math.max(0, project.contractRounds - 1) })}
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
@@ -189,7 +289,7 @@ function ProjectDetail({
                 type="button"
                 aria-label="Mais uma refação no contrato"
                 className="press h-8 w-8 grid place-items-center border border-l-0 border-[var(--line)] rounded-r-[3px] hover:border-foreground/40"
-                onClick={() => edit((p) => (p.contractRounds += 1))}
+                onClick={() => void updateProject(project.id, { contractRounds: project.contractRounds + 1 })}
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
@@ -218,12 +318,7 @@ function ProjectDetail({
                   <input
                     type="checkbox"
                     checked={!!c.done}
-                    onChange={() =>
-                      edit((p) => {
-                        const cm = p.versions.find((v) => v.n === lastRequest.n)!.comments.find((x) => x.id === c.id)!;
-                        cm.done = !cm.done;
-                      })
-                    }
+                    onChange={() => void setCommentDone(project.id, c.id, !c.done)}
                     className="mt-1 accent-[#C5A059] h-4 w-4"
                     aria-label={`Marcar o comentário ${i + 1} como ajustado`}
                   />
@@ -257,16 +352,16 @@ function ProjectDetail({
             <button
               type="button"
               className={goldButton}
-              disabled={!linkId}
-              onClick={() => {
-                edit((p) => {
-                  const last = currentVersion(p);
-                  const entry = { n: last.decision ? last.n + 1 : last.n, youtubeId: linkId!, uploadedAt: new Date().toISOString(), note: note.trim() || undefined, comments: [] };
-                  if (last.decision) p.versions.push(entry);
-                  else p.versions[p.versions.length - 1] = { ...entry, comments: last.comments };
-                });
-                setLink("");
-                setNote("");
+              disabled={!linkId || busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await publishVersion(project, linkId!, note.trim());
+                  setLink("");
+                  setNote("");
+                } finally {
+                  setBusy(false);
+                }
               }}
             >
               Publicar
@@ -288,8 +383,16 @@ function ProjectDetail({
         <p className="text-[0.875rem] text-[var(--muted)]">Link do Google Drive. O botão de download aparece para o cliente depois da aprovação.</p>
         <div className="grid sm:grid-cols-[1fr_auto] gap-2">
           <input className={field} placeholder="https://drive.google.com/…" value={drive} onChange={(e) => setDrive(e.target.value)} />
-          <button type="button" className={lineButton} onClick={() => edit((p) => (p.finalDriveUrl = drive.trim() || undefined))}>
-            Salvar
+          <button
+            type="button"
+            className={lineButton}
+            onClick={async () => {
+              await updateProject(project.id, { finalDriveUrl: drive.trim() });
+              setSaved(true);
+              setTimeout(() => setSaved(false), 1600);
+            }}
+          >
+            {saved ? "Salvo" : "Salvar"}
           </button>
         </div>
       </div>
@@ -326,8 +429,20 @@ function ProjectDetail({
   );
 }
 
-function NewProject({ data, onCancel, onCreate }: { data: PortalData; onCancel: () => void; onCreate: (p: PortalProject) => void }) {
-  const [clientId, setClientId] = useState(data.clients[data.clients.length - 1]?.id ?? "");
+function NewProject({
+  clients,
+  initialClient,
+  onCancel,
+  onCreated,
+}: {
+  clients: PortalClient[];
+  initialClient: string | null;
+  onCancel: () => void;
+  onCreated: (id: string) => void;
+}) {
+  const [clientId, setClientId] = useState(initialClient ?? clients[0]?.id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [format, setFormat] = useState("");
   const [rounds, setRounds] = useState(2);
@@ -341,17 +456,18 @@ function NewProject({ data, onCancel, onCreate }: { data: PortalData; onCancel: 
         aria-modal="true"
         aria-labelledby="np-title"
         onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (!title.trim() || !id) return;
-          onCreate({
-            id: `p-${Date.now().toString(36)}`,
-            clientId,
-            title: title.trim(),
-            format: format.trim() || "Vídeo",
-            contractRounds: rounds,
-            versions: [{ n: 1, youtubeId: id, uploadedAt: new Date().toISOString(), comments: [] }],
-          });
+          if (!title.trim() || !id || !clientId) return;
+          setBusy(true);
+          setErr(null);
+          try {
+            const pid = await createProject({ clientId, title: title.trim(), format: format.trim() || "Vídeo", contractRounds: rounds, youtubeId: id });
+            onCreated(pid);
+          } catch {
+            setErr("Não foi possível criar o projeto. Tente de novo.");
+            setBusy(false);
+          }
         }}
         className="w-full max-w-[480px] bg-[#111214] border border-[var(--line)] rounded-[4px] p-6 lg:p-7 flex flex-col gap-4"
       >
@@ -361,7 +477,7 @@ function NewProject({ data, onCancel, onCreate }: { data: PortalData; onCancel: 
         <label className="flex flex-col gap-2">
           <span className={meta}>Cliente</span>
           <select className={field} value={clientId} onChange={(e) => setClientId(e.target.value)}>
-            {data.clients.map((c) => (
+            {clients.map((c) => (
               <option key={c.id} value={c.id} className="bg-[#111214]">
                 {c.company} · {c.contact}
               </option>
@@ -384,11 +500,12 @@ function NewProject({ data, onCancel, onCreate }: { data: PortalData; onCancel: 
           <span className={meta}>V1 (link não listado do YouTube)</span>
           <input className={field} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtu.be/…" />
         </label>
+        {err && <p className="text-[0.8125rem] text-red-300">{err}</p>}
         <div className="mt-2 flex gap-2 justify-end">
           <button type="button" className={lineButton} onClick={onCancel}>
             Cancelar
           </button>
-          <button type="submit" className={goldButton} disabled={!title.trim() || !id}>
+          <button type="submit" className={goldButton} disabled={busy || !title.trim() || !id}>
             Criar e publicar a V1
           </button>
         </div>
@@ -397,12 +514,14 @@ function NewProject({ data, onCancel, onCreate }: { data: PortalData; onCancel: 
   );
 }
 
-function NewClient({ data, onCancel, onCreate }: { data: PortalData; onCancel: () => void; onCreate: (c: PortalClient) => void }) {
+function NewClient({ clients, onCancel, onCreated }: { clients: PortalClient[]; onCancel: () => void; onCreated: (uid: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [company, setCompany] = useState("");
   const [contact, setContact] = useState("");
   const [email, setEmail] = useState("");
   const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
-  const taken = data.clients.some((c) => c.email.toLowerCase() === email.trim().toLowerCase());
+  const taken = clients.some((c) => c.email.toLowerCase() === email.trim().toLowerCase());
   const ok = company.trim() && contact.trim() && emailOk && !taken;
 
   return (
@@ -412,11 +531,23 @@ function NewClient({ data, onCancel, onCreate }: { data: PortalData; onCancel: (
         aria-modal="true"
         aria-labelledby="nc-title"
         onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!ok) return;
-          const base = company.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-          onCreate({ id: `${base || "cliente"}-${Date.now().toString(36).slice(-4)}`, company: company.trim(), contact: contact.trim(), email: email.trim() });
+          setBusy(true);
+          setErr(null);
+          try {
+            const uid = await inviteClient({ company: company.trim(), contact: contact.trim(), email: email.trim() });
+            onCreated(uid);
+          } catch (e2) {
+            const code = e2 instanceof FirebaseError ? e2.code : "";
+            setErr(
+              code === "auth/email-already-in-use"
+                ? "Esse e-mail já tem uma conta na área do cliente. Use outro e-mail ou fale comigo para recuperar o cadastro."
+                : "Não foi possível cadastrar. Tente de novo.",
+            );
+            setBusy(false);
+          }
         }}
         className="w-full max-w-[480px] bg-[#111214] border border-[var(--line)] rounded-[4px] p-6 lg:p-7 flex flex-col gap-4"
       >
@@ -435,15 +566,16 @@ function NewClient({ data, onCancel, onCreate }: { data: PortalData; onCancel: (
           <span className={meta}>E-mail de acesso</span>
           <input className={field} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.com.br" />
         </label>
+        {err && <p className="text-[0.8125rem] text-red-300">{err}</p>}
         {taken && <p className="text-[0.8125rem] text-red-300">Já existe um cliente com esse e-mail.</p>}
         <p className="text-[0.8125rem] leading-relaxed text-[var(--muted)]">
-          Na versão real, o cliente recebe um convite neste e-mail para criar a própria senha. No protótipo, ele já consegue entrar com o e-mail e qualquer senha.
+          O cliente recebe neste e-mail um link para criar a própria senha. Depois é só ele entrar em fabian.art.br/cliente.
         </p>
         <div className="mt-2 flex gap-2 justify-end">
           <button type="button" className={lineButton} onClick={onCancel}>
             Cancelar
           </button>
-          <button type="submit" className={goldButton} disabled={!ok}>
+          <button type="submit" className={goldButton} disabled={busy || !ok}>
             Cadastrar e criar projeto
           </button>
         </div>
