@@ -8,6 +8,7 @@ import PortalShell, { RoundsMeter, StatusDot, field, goldButton, lineButton, met
 import { Em } from "@/components/sala/ui";
 import { usePortalData, useSession } from "@/lib/portal/store";
 import {
+  type PortalClient,
   type PortalData,
   type PortalProject,
   currentVersion,
@@ -25,6 +26,7 @@ export default function AdminPanel() {
   const { data, update } = usePortalData();
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [addingClient, setAddingClient] = useState(false);
 
   useEffect(() => {
     if (session === null || (session && session.role !== "admin")) router.replace("/cliente");
@@ -47,9 +49,14 @@ export default function AdminPanel() {
             {pending > 0 ? `${pending} ${pending === 1 ? "projeto com refação pedida" : "projetos com refação pedida"}` : "Nenhuma refação pendente"}
           </p>
         </div>
-        <button type="button" className={lineButton} onClick={() => setCreating(true)}>
-          <Plus className="h-4 w-4" aria-hidden="true" /> Novo projeto
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={lineButton} onClick={() => setAddingClient(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Novo cliente
+          </button>
+          <button type="button" className={lineButton} onClick={() => setCreating(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Novo projeto
+          </button>
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 border-t border-[var(--line)] pb-12 flex-1">
@@ -85,6 +92,18 @@ export default function AdminPanel() {
 
         <section className="lg:col-span-8 pt-6 lg:pt-8">{project && <ProjectDetail key={project.id} project={project} data={data} update={update} />}</section>
       </div>
+
+      {addingClient && (
+        <NewClient
+          data={data}
+          onCancel={() => setAddingClient(false)}
+          onCreate={(c) => {
+            update((d) => ({ ...d, clients: [...d.clients, c] }));
+            setAddingClient(false);
+            setCreating(true);
+          }}
+        />
+      )}
 
       {creating && (
         <NewProject
@@ -308,7 +327,7 @@ function ProjectDetail({
 }
 
 function NewProject({ data, onCancel, onCreate }: { data: PortalData; onCancel: () => void; onCreate: (p: PortalProject) => void }) {
-  const [clientId, setClientId] = useState(data.clients[0]?.id ?? "");
+  const [clientId, setClientId] = useState(data.clients[data.clients.length - 1]?.id ?? "");
   const [title, setTitle] = useState("");
   const [format, setFormat] = useState("");
   const [rounds, setRounds] = useState(2);
@@ -371,6 +390,61 @@ function NewProject({ data, onCancel, onCreate }: { data: PortalData; onCancel: 
           </button>
           <button type="submit" className={goldButton} disabled={!title.trim() || !id}>
             Criar e publicar a V1
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function NewClient({ data, onCancel, onCreate }: { data: PortalData; onCancel: () => void; onCreate: (c: PortalClient) => void }) {
+  const [company, setCompany] = useState("");
+  const [contact, setContact] = useState("");
+  const [email, setEmail] = useState("");
+  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const taken = data.clients.some((c) => c.email.toLowerCase() === email.trim().toLowerCase());
+  const ok = company.trim() && contact.trim() && emailOk && !taken;
+
+  return (
+    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={onCancel}>
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="nc-title"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!ok) return;
+          const base = company.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          onCreate({ id: `${base || "cliente"}-${Date.now().toString(36).slice(-4)}`, company: company.trim(), contact: contact.trim(), email: email.trim() });
+        }}
+        className="w-full max-w-[480px] bg-[#111214] border border-[var(--line)] rounded-[4px] p-6 lg:p-7 flex flex-col gap-4"
+      >
+        <h2 id="nc-title" className="text-[1.375rem] font-light">
+          Novo cliente
+        </h2>
+        <label className="flex flex-col gap-2">
+          <span className={meta}>Empresa</span>
+          <input className={field} value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Ex.: Copelmi" />
+        </label>
+        <label className="flex flex-col gap-2">
+          <span className={meta}>Quem aprova</span>
+          <input className={field} value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Nome da pessoa" />
+        </label>
+        <label className="flex flex-col gap-2">
+          <span className={meta}>E-mail de acesso</span>
+          <input className={field} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.com.br" />
+        </label>
+        {taken && <p className="text-[0.8125rem] text-red-300">Já existe um cliente com esse e-mail.</p>}
+        <p className="text-[0.8125rem] leading-relaxed text-[var(--muted)]">
+          Na versão real, o cliente recebe um convite neste e-mail para criar a própria senha. No protótipo, ele já consegue entrar com o e-mail e qualquer senha.
+        </p>
+        <div className="mt-2 flex gap-2 justify-end">
+          <button type="button" className={lineButton} onClick={onCancel}>
+            Cancelar
+          </button>
+          <button type="submit" className={goldButton} disabled={!ok}>
+            Cadastrar e criar projeto
           </button>
         </div>
       </form>
