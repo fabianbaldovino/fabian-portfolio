@@ -324,7 +324,7 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-wrap items-start justify-between gap-6">
-        <div>
+        <div className="min-w-0 flex-1">
           <p className={meta}>
             {client.company} · {client.contact}
           </p>

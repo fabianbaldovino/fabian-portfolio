@@ -44,3 +44,6 @@ EASTER_EGGS_GUIDE.md
 
 # media
 *.mp4
+/tests/cliente/.resultado/
+/firebase-debug.log
+/firestore-debug.log

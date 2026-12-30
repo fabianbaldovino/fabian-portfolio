@@ -70,17 +70,34 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
   const [err, setErr] = useState<string | null>(null);
 
   const player = useRef<PlayerHandle>(null);
-  const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  /* Tempo e duração são do vídeo na tela: ao trocar de versão (ou de arquivo), recomeçam do zero. */
+  const videoKey = `${version.n}:${version.youtubeId}`;
+  const [playback, setPlayback] = useState({ key: videoKey, time: 0, duration: 0 });
+  const { time, duration } = playback.key === videoKey ? playback : { time: 0, duration: 0 };
+  const track = (patch: { time?: number; duration?: number }) =>
+    setPlayback((s) => ({ ...(s.key === videoKey ? s : { key: videoKey, time: 0, duration: 0 }), ...patch }));
   const [draft, setDraft] = useState("");
   const [draftT, setDraftT] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<null | "aprovar" | "refacao">(null);
   /* Texto do último comentário enviado: segura o Enter repetido antes de a tela atualizar. */
   const sentText = useRef<string | null>(null);
 
+  /* O Fabian pode trocar o vídeo de uma versão ainda sem decisão: quem está com a tela
+     aberta não pode aprovar (nem comentar no tempo de) um vídeo que não viu. */
+  const [latestVideo, setLatestVideo] = useState(latest.youtubeId);
+  const [swapped, setSwapped] = useState(false);
+  if (latestVideo !== latest.youtubeId) {
+    setLatestVideo(latest.youtubeId);
+    setSwapped(true);
+    setConfirm(null);
+    setDraftT(null);
+  }
+
   const used = roundsUsed(project);
   const status = projectStatus(project);
   const comments = useMemo(() => [...version.comments].sort((a, b) => a.t - b.t), [version.comments]);
+  /* Com muitos comentários os números se cobrem e viram uma barra só: passam a ser riscos. */
+  const crowded = comments.length > 30;
 
   const addComment = async () => {
     const text = draft.trim();
@@ -115,7 +132,7 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
     <>
       {/* Topo: projeto, versão e contador do contrato */}
       <div className="py-5 lg:py-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between border-b border-[var(--line)]">
-        <div>
+        <div className="min-w-0">
           <Link href={home} className={`${meta} inline-flex items-center gap-1.5 hover:text-foreground transition-colors duration-200 mb-3`}>
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Projetos
           </Link>
@@ -124,7 +141,7 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
             <StatusDot status={status} /> {statusLabel[status]} · {project.format}
           </p>
         </div>
-        <div className="flex flex-col gap-2 lg:items-end">
+        <div className="flex shrink-0 flex-col gap-2 lg:items-end">
           <span className={meta}>Refações do contrato</span>
           <RoundsMeter used={used} total={project.contractRounds} />
         </div>
@@ -152,7 +169,7 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
           </div>
 
           <div className="relative aspect-video bg-black rounded-[2px] overflow-hidden ring-1 ring-[var(--line)]">
-            <YouTubePlayer key={version.youtubeId + version.n} ref={player} videoId={version.youtubeId} onTime={setTime} onDuration={setDuration} />
+            <YouTubePlayer key={version.youtubeId + version.n} ref={player} videoId={version.youtubeId} onTime={(t) => track({ time: t })} onDuration={(d) => track({ duration: d })} />
           </div>
 
           {/* Linha do tempo com os comentários */}
@@ -181,10 +198,14 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
                       e.stopPropagation();
                       player.current?.seek(c.t);
                     }}
-                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-5 min-w-5 px-1 rounded-full bg-brand-accent text-brand-dark text-[0.625rem] font-medium tabular-nums hover:scale-110 transition-transform duration-150"
+                    className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 bg-brand-accent hover:z-10 focus-visible:z-10 transition-transform duration-150 ${
+                      crowded
+                        ? "h-4 w-[3px] rounded-[1px] hover:scale-y-150"
+                        : "h-5 min-w-5 px-1 rounded-full text-brand-dark text-[0.625rem] font-medium tabular-nums hover:scale-110"
+                    }`}
                     style={{ left: `${Math.min(100, Math.max(0, (c.t / duration) * 100))}%` }}
                   >
-                    {i + 1}
+                    {!crowded && i + 1}
                   </button>
                 ))}
             </div>
@@ -206,6 +227,12 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
             <span className="text-[0.8125rem] text-[var(--muted)] tabular-nums">{comments.length}</span>
           </div>
 
+          {open && swapped && (
+            <p role="status" className="mb-4 text-[0.875rem] leading-relaxed text-brand-accent">
+              O vídeo desta versão foi trocado. Assista de novo antes de comentar ou aprovar.
+            </p>
+          )}
+
           {open && (
             <div className="flex flex-col gap-2 mb-5">
               <textarea
@@ -214,7 +241,8 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
                 value={draft}
                 onFocus={() => {
                   player.current?.pause();
-                  if (draftT === null) setDraftT(player.current?.getTime() ?? time);
+                  // Campo vazio: vale o ponto onde o vídeo está agora, não o de um foco anterior.
+                  if (draftT === null || !draft.trim()) setDraftT(player.current?.getTime() ?? time);
                 }}
                 maxLength={2000}
                 onChange={(e) => {
@@ -265,7 +293,7 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
                   {i + 1} · {formatTime(c.t)}
                 </button>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[0.9375rem] leading-[1.55] text-foreground/90 break-words">{c.text}</p>
+                  <p className="text-[0.9375rem] leading-[1.55] text-foreground/90">{c.text}</p>
                   <p className="mt-1 text-[0.75rem] text-[var(--muted)] flex items-center gap-2">
                     {c.author} · {formatDateTime(c.at)}
                     {c.done && (
@@ -292,7 +320,7 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
           <div className="pt-5">
             {err && (
               <p role="alert" className="mb-3 text-[0.8125rem] text-red-300">
-                {err}
+                {version.decision ? "Esta versão já tinha sido decidida em outra tela. Vale o registro abaixo." : err}
               </p>
             )}
             {open ? (
@@ -319,7 +347,7 @@ function Room({ project, author, readOnly, home }: { project: PortalProject; aut
         </aside>
       </div>
 
-      {confirm && (
+      {confirm && open && (
         <ConfirmDialog
           kind={confirm}
           versionN={version.n}
