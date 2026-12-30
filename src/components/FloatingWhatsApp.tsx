@@ -14,7 +14,7 @@ export default function FloatingWhatsApp() {
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Falar com Fabian Baldovino no WhatsApp"
-        className="md:hidden fixed inset-x-0 bottom-0 z-40 flex items-center justify-center gap-2 min-h-[52px] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-brand-accent text-brand-dark text-sm font-bold uppercase tracking-widest shadow-[0_-8px_24px_rgba(0,0,0,0.45)] active:brightness-95 transition-all"
+        className="wa-bar md:hidden fixed inset-x-0 bottom-0 z-40 flex items-center justify-center gap-2 min-h-[52px] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-brand-accent text-brand-dark text-sm font-bold uppercase tracking-widest shadow-[0_-8px_24px_rgba(0,0,0,0.45)] active:brightness-95 transition-all"
       >
         <MessageCircle size={18} aria-hidden="true" />
         Falar no WhatsApp

@@ -1,0 +1,433 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Check, Clock, Trash2 } from "lucide-react";
+import PortalShell, { RoundsMeter, StatusDot, field, goldButton, lineButton, meta } from "./PortalShell";
+import YouTubePlayer, { type PlayerHandle } from "./YouTubePlayer";
+import { uid, usePortalData, useSession } from "@/lib/portal/store";
+import {
+  type PortalComment,
+  type PortalProject,
+  currentVersion,
+  formatDateTime,
+  formatTime,
+  projectStatus,
+  roundsUsed,
+  statusLabel,
+} from "@/lib/portal/types";
+
+export default function ReviewRoom({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const session = useSession();
+  const { data, update } = usePortalData();
+
+  useEffect(() => {
+    if (session === null) router.replace("/cliente");
+  }, [session, router]);
+
+  const project = data?.projects.find((p) => p.id === projectId);
+  const client = data?.clients.find((c) => c.id === project?.clientId);
+
+  if (!session || !data) return <PortalShell>{null}</PortalShell>;
+  if (!project || !client || (session.role === "cliente" && session.clientId !== project.clientId)) {
+    return (
+      <PortalShell>
+        <div className="py-16">
+          <p className="text-[1.125rem]">Projeto não encontrado.</p>
+          <Link href="/cliente/projetos" className="mt-4 inline-block underline underline-offset-4">
+            Voltar aos projetos
+          </Link>
+        </div>
+      </PortalShell>
+    );
+  }
+
+  return (
+    <PortalShell who={`${client.contact} · ${client.company}`}>
+      <Room key={project.id} project={project} author={client.contact} update={update} />
+    </PortalShell>
+  );
+}
+
+function Room({
+  project,
+  author,
+  update,
+}: {
+  project: PortalProject;
+  author: string;
+  update: ReturnType<typeof usePortalData>["update"];
+}) {
+  const latest = currentVersion(project);
+  const [viewN, setViewN] = useState(latest.n);
+  const version = project.versions.find((v) => v.n === viewN) ?? latest;
+  const isCurrent = version.n === latest.n;
+  const open = isCurrent && !version.decision;
+
+  const player = useRef<PlayerHandle>(null);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [draftT, setDraftT] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState<null | "aprovar" | "refacao">(null);
+
+  const used = roundsUsed(project);
+  const status = projectStatus(project);
+  const comments = useMemo(() => [...version.comments].sort((a, b) => a.t - b.t), [version.comments]);
+
+  const mutateVersion = (fn: (c: PortalComment[]) => PortalComment[]) =>
+    update((d) => {
+      const p = d.projects.find((x) => x.id === project.id)!;
+      const v = p.versions.find((x) => x.n === version.n)!;
+      v.comments = fn(v.comments);
+      return d;
+    });
+
+  const addComment = () => {
+    const text = draft.trim();
+    if (!text) return;
+    const t = draftT ?? player.current?.getTime() ?? time;
+    mutateVersion((c) => [...c, { id: uid(), t, text, author, at: new Date().toISOString() }]);
+    setDraft("");
+    setDraftT(null);
+  };
+
+  const decide = (type: "aprovado" | "refacao") =>
+    update((d) => {
+      const p = d.projects.find((x) => x.id === project.id)!;
+      const v = p.versions.find((x) => x.n === version.n)!;
+      v.decision = { type, by: author, at: new Date().toISOString(), extra: type === "refacao" && used >= p.contractRounds };
+      return d;
+    });
+
+  return (
+    <>
+      {/* Topo: projeto, versão e contador do contrato */}
+      <div className="py-5 lg:py-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between border-b border-[var(--line)]">
+        <div>
+          <Link href="/cliente/projetos" className={`${meta} inline-flex items-center gap-1.5 hover:text-foreground transition-colors duration-200 mb-3`}>
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Projetos
+          </Link>
+          <h1 className="font-light tracking-[-0.025em] leading-[1.08] text-[clamp(1.75rem,5vw,2.25rem)] lg:text-[2.25rem]">{project.title}</h1>
+          <p className="mt-2 text-[0.9375rem] text-[var(--muted)] flex items-center gap-2">
+            <StatusDot status={status} /> {statusLabel[status]} · {project.format}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 lg:items-end">
+          <span className={meta}>Refações do contrato</span>
+          <RoundsMeter used={used} total={project.contractRounds} />
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 py-6 lg:py-7 flex-1 items-start">
+        {/* Filme */}
+        <section className="lg:col-span-8 flex flex-col gap-4" aria-label="Vídeo">
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Versões">
+            {project.versions.map((v) => (
+              <button
+                key={v.n}
+                role="tab"
+                aria-selected={v.n === version.n}
+                onClick={() => setViewN(v.n)}
+                className={`press h-9 px-3.5 rounded-[3px] text-[0.875rem] border transition-colors duration-200 ${
+                  v.n === version.n ? "border-brand-accent/70 text-foreground" : "border-[var(--line)] text-[var(--muted)] hover:text-foreground"
+                }`}
+              >
+                V{v.n}
+                {v.decision?.type === "aprovado" && " · aprovada"}
+                {v.n === latest.n && !v.decision && " · atual"}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative aspect-video bg-black rounded-[2px] overflow-hidden ring-1 ring-[var(--line)]">
+            <YouTubePlayer key={version.youtubeId + version.n} ref={player} videoId={version.youtubeId} onTime={setTime} onDuration={setDuration} />
+          </div>
+
+          {/* Linha do tempo com os comentários */}
+          <div className="flex items-center gap-3">
+            <span className="text-[0.8125rem] tabular-nums text-[var(--muted)] w-12">{formatTime(time)}</span>
+            <div
+              className="relative flex-1 h-8 cursor-pointer"
+              onClick={(e) => {
+                if (!duration) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                player.current?.seek(((e.clientX - r.left) / r.width) * duration, false);
+              }}
+            >
+              <div className="absolute inset-x-0 top-1/2 h-px bg-foreground/20" />
+              {duration > 0 && (
+                <div className="absolute left-0 top-1/2 h-px bg-foreground/70" style={{ width: `${Math.min(100, (time / duration) * 100)}%` }} />
+              )}
+              {duration > 0 &&
+                comments.map((c, i) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    title={`${formatTime(c.t)}: ${c.text}`}
+                    aria-label={`Ir para o comentário ${i + 1}, em ${formatTime(c.t)}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      player.current?.seek(c.t);
+                    }}
+                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-5 min-w-5 px-1 rounded-full bg-brand-accent text-brand-dark text-[0.625rem] font-medium tabular-nums hover:scale-110 transition-transform duration-150"
+                    style={{ left: `${(c.t / duration) * 100}%` }}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+            </div>
+            <span className="text-[0.8125rem] tabular-nums text-[var(--muted)] w-12 text-right">{duration ? formatTime(duration) : "--:--"}</span>
+          </div>
+
+          {version.note && (
+            <div className="border-t border-[var(--line)] pt-4">
+              <p className={`${meta} mb-2`}>Nota do Fabian sobre a V{version.n}</p>
+              <p className="text-[1rem] font-light leading-[1.65] text-foreground/85 max-w-[68ch]">{version.note}</p>
+            </div>
+          )}
+        </section>
+
+        {/* Comentários e decisão */}
+        <aside className="lg:col-span-4 flex flex-col lg:border-l lg:border-[var(--line)] lg:pl-8 lg:sticky lg:top-6" aria-label="Comentários">
+          <div className="flex items-baseline justify-between mb-4">
+            <h2 className="text-[1.125rem] font-normal">Comentários da V{version.n}</h2>
+            <span className="text-[0.8125rem] text-[var(--muted)] tabular-nums">{comments.length}</span>
+          </div>
+
+          {open && (
+            <div className="flex flex-col gap-2 mb-5">
+              <textarea
+                className={`${field} min-h-[88px] resize-y`}
+                placeholder="Pause no ponto e escreva o que muda…"
+                value={draft}
+                onFocus={() => {
+                  player.current?.pause();
+                  if (draftT === null) setDraftT(player.current?.getTime() ?? time);
+                }}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    addComment();
+                  }
+                }}
+              />
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDraftT(player.current?.getTime() ?? time)}
+                  className="inline-flex items-center gap-1.5 text-[0.8125rem] text-[var(--muted)] hover:text-foreground transition-colors duration-200"
+                  title="Usar o tempo atual do vídeo"
+                >
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  em <span className="tabular-nums text-brand-accent">{formatTime(draftT ?? time)}</span>
+                </button>
+                <button type="button" onClick={addComment} disabled={!draft.trim()} className={`${lineButton} h-9 px-4 text-[0.875rem]`}>
+                  Comentar
+                </button>
+              </div>
+            </div>
+          )}
+
+          <ol className="flex flex-col border-t border-[var(--line)] lg:overflow-y-auto lg:max-h-[38vh]">
+            {comments.length === 0 && (
+              <li className="py-5 text-[0.9375rem] text-[var(--muted)] leading-relaxed">
+                {open ? "Nenhum comentário ainda. Se estiver tudo certo, é só aprovar." : "Sem comentários nesta versão."}
+              </li>
+            )}
+            {comments.map((c, i) => (
+              <li key={c.id} className="group border-b border-[var(--line)] py-3.5 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => player.current?.seek(c.t)}
+                  className="shrink-0 h-6 px-2 rounded-[2px] bg-brand-accent/15 text-brand-accent text-[0.75rem] tabular-nums hover:bg-brand-accent/25 transition-colors duration-200"
+                  aria-label={`Ir para ${formatTime(c.t)}`}
+                >
+                  {i + 1} · {formatTime(c.t)}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[0.9375rem] leading-[1.55] text-foreground/90 break-words">{c.text}</p>
+                  <p className="mt-1 text-[0.75rem] text-[var(--muted)] flex items-center gap-2">
+                    {c.author} · {formatDateTime(c.at)}
+                    {c.done && (
+                      <span className="inline-flex items-center gap-1 text-emerald-300/90">
+                        <Check className="h-3 w-3" aria-hidden="true" /> ajustado
+                      </span>
+                    )}
+                  </p>
+                </div>
+                {open && (
+                  <button
+                    type="button"
+                    onClick={() => mutateVersion((cs) => cs.filter((x) => x.id !== c.id))}
+                    className="shrink-0 self-start opacity-60 lg:opacity-0 group-hover:opacity-60 hover:!opacity-100 focus:opacity-100 transition-opacity"
+                    aria-label="Apagar comentário"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+
+          <div className="pt-5">
+            {open ? (
+              <div className="flex flex-col gap-2.5">
+                <button type="button" className={`${goldButton} w-full`} onClick={() => setConfirm("aprovar")}>
+                  <Check className="h-4 w-4" aria-hidden="true" /> Aprovar a V{version.n}
+                </button>
+                <button type="button" className={`${lineButton} w-full`} disabled={comments.length === 0} onClick={() => setConfirm("refacao")}>
+                  {used >= project.contractRounds ? "Pedir refação extra" : "Enviar pedido de refação"}
+                  {comments.length > 0 && <span className="text-[var(--muted)]">({comments.length})</span>}
+                </button>
+                <p className="text-[0.75rem] leading-relaxed text-[var(--muted)]">
+                  {used >= project.contractRounds
+                    ? `As ${project.contractRounds} refações do contrato já foram usadas. Uma rodada extra é combinada à parte.`
+                    : "Os comentários só chegam ao Fabian quando você envia o pedido. Cada envio conta como uma refação."}
+                </p>
+              </div>
+            ) : (
+              <DecisionNote project={project} n={version.n} isCurrent={isCurrent} />
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {confirm && (
+        <ConfirmDialog
+          kind={confirm}
+          versionN={version.n}
+          author={author}
+          commentsCount={comments.length}
+          extra={used >= project.contractRounds}
+          usedAfter={used + 1}
+          total={project.contractRounds}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            decide(confirm === "aprovar" ? "aprovado" : "refacao");
+            setConfirm(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function DecisionNote({ project, n, isCurrent }: { project: PortalProject; n: number; isCurrent: boolean }) {
+  const v = project.versions.find((x) => x.n === n)!;
+  if (!v.decision) return null;
+  if (v.decision.type === "aprovado") {
+    return (
+      <div className="border border-emerald-400/30 bg-emerald-400/5 rounded-[3px] p-4 flex flex-col gap-3">
+        <p className="text-[0.9375rem] flex items-center gap-2">
+          <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" /> Aprovada por {v.decision.by}
+        </p>
+        <p className="text-[0.8125rem] text-[var(--muted)]">{formatDateTime(v.decision.at)}</p>
+        {project.finalDriveUrl ? (
+          <a href={project.finalDriveUrl} target="_blank" rel="noopener noreferrer" className={`${goldButton} w-full`}>
+            Baixar o arquivo final no Drive
+          </a>
+        ) : (
+          <p className="text-[0.8125rem] text-[var(--muted)]">O arquivo final em alta chega por aqui, pelo Google Drive.</p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="border border-[var(--line)] rounded-[3px] p-4">
+      <p className="text-[0.9375rem]">
+        Pedido de refação enviado{v.decision.extra ? " (rodada extra)" : ""}.
+      </p>
+      <p className="mt-1 text-[0.8125rem] text-[var(--muted)] leading-relaxed">
+        {formatDateTime(v.decision.at)} por {v.decision.by}.{" "}
+        {isCurrent ? `O Fabian está preparando a V${n + 1}.` : `Os ajustes entraram na V${n + 1}.`}
+      </p>
+    </div>
+  );
+}
+
+function ConfirmDialog({
+  kind,
+  versionN,
+  author,
+  commentsCount,
+  extra,
+  usedAfter,
+  total,
+  onCancel,
+  onConfirm,
+}: {
+  kind: "aprovar" | "refacao";
+  versionN: number;
+  author: string;
+  commentsCount: number;
+  extra: boolean;
+  usedAfter: number;
+  total: number;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onCancel]);
+
+  return (
+    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={onCancel}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dlg-title"
+        className="w-full max-w-[460px] bg-[#111214] border border-[var(--line)] rounded-[4px] p-6 lg:p-7"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {kind === "aprovar" ? (
+          <>
+            <h2 id="dlg-title" className="text-[1.375rem] font-light tracking-[-0.01em]">
+              Aprovar a V{versionN}?
+            </h2>
+            <p className="mt-3 text-[0.9375rem] leading-relaxed text-foreground/80">
+              A aprovação fica registrada com o seu nome, a data e a hora. Depois dela, o Fabian finaliza e envia o arquivo em alta.
+            </p>
+            {commentsCount > 0 && (
+              <p className="mt-3 text-[0.875rem] leading-relaxed text-brand-accent">
+                Você tem {commentsCount} {commentsCount === 1 ? "comentário" : "comentários"} nesta versão. Ao aprovar, eles seguem como observação, sem
+                gerar refação.
+              </p>
+            )}
+            <label className="mt-5 flex items-start gap-3 text-[0.9375rem] cursor-pointer">
+              <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} className="mt-1 accent-[#C5A059] h-4 w-4" />
+              <span>
+                Eu, {author}, aprovo a V{versionN} como versão final.
+              </span>
+            </label>
+          </>
+        ) : (
+          <>
+            <h2 id="dlg-title" className="text-[1.375rem] font-light tracking-[-0.01em]">
+              Enviar {commentsCount} {commentsCount === 1 ? "comentário" : "comentários"}?
+            </h2>
+            <p className="mt-3 text-[0.9375rem] leading-relaxed text-foreground/80">
+              {extra
+                ? `Esta seria a refação ${usedAfter}, acima das ${total} previstas no contrato. O Fabian confirma com você o valor da rodada extra.`
+                : `Esta será a refação ${usedAfter} de ${total} do contrato. Depois de enviar, os comentários desta versão não podem mais ser alterados.`}
+            </p>
+          </>
+        )}
+        <div className="mt-6 flex gap-2 justify-end">
+          <button type="button" className={lineButton} onClick={onCancel}>
+            Voltar
+          </button>
+          <button type="button" className={goldButton} disabled={kind === "aprovar" && !ok} onClick={onConfirm}>
+            {kind === "aprovar" ? "Aprovar" : "Enviar pedido"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

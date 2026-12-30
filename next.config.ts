@@ -95,6 +95,19 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        // Área do cliente: o player de revisão usa a IFrame API do YouTube
+        // (script em www.youtube.com, vídeo em youtube-nocookie). Vem depois
+        // da regra geral para substituir só a CSP nestas rotas.
+        source: '/cliente/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value:
+              "default-src 'self'; script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com; font-src 'self'; connect-src 'self' https://vitals.vercel-insights.com; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+          },
+        ],
+      },
     ];
   },
 };
