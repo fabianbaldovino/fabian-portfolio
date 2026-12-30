@@ -70,7 +70,7 @@ export default function LoginForm() {
         }
       }
       await sendPasswordResetEmail(auth, addr);
-      setMsg({ kind: "ok", text: `Se ${addr} tiver acesso, o link para criar a senha chega em instantes. Confira também o spam.` });
+      setMsg({ kind: "ok", text: `Se ${addr} tiver acesso, o link para criar a senha chega em instantes. Confira também o spam. Se o link abrir uma página de erro, copie o endereço dele e cole em ${window.location.origin}/cliente/acao.` });
     } catch (err) {
       setMsg({ kind: "erro", text: authMessage(err) });
     } finally {

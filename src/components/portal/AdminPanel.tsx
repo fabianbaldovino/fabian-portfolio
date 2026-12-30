@@ -133,7 +133,11 @@ function VerifyGate() {
         <h1 className="text-[2rem] font-light tracking-[-0.02em]">Confirme o seu e-mail</h1>
         <p className="text-[1rem] leading-relaxed text-foreground/85">
           O painel só abre depois que o endereço {ADMIN_EMAIL} for confirmado. Abra o e-mail do Firebase na caixa contato@ (ou no Gmail, que recebe a
-          cópia), clique no link e volte aqui.
+          cópia), clique no link e volte aqui. Se o link abrir uma página de erro, copie o endereço dele e cole em{" "}
+          <Link href="/cliente/acao" className="underline underline-offset-4">
+            /cliente/acao
+          </Link>
+          .
         </p>
         {msg && <p className="text-[0.875rem] text-red-300">{msg}</p>}
         <div className="flex flex-wrap gap-2">
