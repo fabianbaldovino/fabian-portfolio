@@ -6,9 +6,11 @@ import { useEffect, useState } from "react";
 import { FirebaseError } from "firebase/app";
 import { sendEmailVerification } from "firebase/auth";
 import { Check, Copy, ExternalLink, Minus, Plus } from "lucide-react";
-import PortalShell, { RoundsMeter, StatusDot, field, goldButton, lineButton, meta } from "./PortalShell";
+import PortalShell, { RoundsMeter, StatusDot, field, goldButton, lineButton, meta, textButton } from "./PortalShell";
+import Modal from "./Modal";
+import Split from "./Split";
+import VideoThumb from "./VideoThumb";
 import { Em } from "@/components/sala/ui";
-import { useEscape } from "./useEscape";
 import { useAuth } from "@/lib/portal/auth";
 import { ADMIN_EMAIL, auth } from "@/lib/portal/firebase";
 import {
@@ -49,6 +51,7 @@ export default function AdminPanel() {
   const [creating, setCreating] = useState(false);
   const [addingClient, setAddingClient] = useState(false);
   const [lastClient, setLastClient] = useState<string | null>(null);
+  const [tab, setTab] = useState<"projetos" | "clientes">("projetos");
 
   useEffect(() => {
     if (state.status === "out") router.replace("/cliente");
@@ -59,64 +62,97 @@ export default function AdminPanel() {
   if (projectsError || clientsError)
     return (
       <PortalShell who="Fabian · painel">
-        <p role="alert" className="py-16 text-[1rem] text-red-300">
-          Não foi possível carregar o painel. Atualize a página; se continuar, saia e entre de novo.
-        </p>
+        <div className="flex-1 grid place-content-center p-6">
+          <p role="alert" className="max-w-[44ch] text-center text-[1rem] text-red-300">
+            Não foi possível carregar o painel. Atualize a página; se continuar, saia e entre de novo.
+          </p>
+        </div>
       </PortalShell>
     );
-  if (!isAdmin || !projects || !clients) return <PortalShell who={isAdmin ? "Fabian · painel" : undefined}>{null}</PortalShell>;
+  if (!isAdmin || !projects || !clients)
+    return (
+      <PortalShell who={isAdmin ? "Fabian · painel" : undefined}>
+        <div className="flex-1 flex flex-col tela:flex-row gap-4 p-4 md:p-6" role="status" aria-label="Carregando o painel">
+          <div className="portal-skeleton h-64 tela:h-auto tela:w-[22rem]" />
+          <div className="portal-skeleton h-64 tela:h-auto tela:flex-1" />
+        </div>
+      </PortalShell>
+    );
   const ids = projects.map((p) => p.id);
 
   const current = selected && ids.includes(selected) ? selected : ids[0] ?? null;
 
+  const tabs = [
+    { id: "projetos" as const, label: "Projetos", count: ids.length },
+    { id: "clientes" as const, label: "Clientes", count: clients.length },
+  ];
+
   return (
     <PortalShell who="Fabian · painel">
-      <div className="py-8 lg:py-10 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className={`${meta} mb-3`}>Painel</p>
-          <h1 className="font-light tracking-[-0.03em] leading-[1.05] text-[clamp(2rem,6vw,2.5rem)] lg:text-[3rem]">
+      <div className="flex-1 flex flex-col tela:grid tela:min-h-0 tela:grid-cols-[22rem_minmax(0,1fr)] tela:grid-rows-[minmax(0,1fr)]">
+        <div className="min-w-0 min-h-0 flex flex-col gap-3 px-4 md:px-5 py-4 tela:bg-[var(--panel)] tela:border-r border-b tela:border-b-0 border-[var(--line)]">
+          <h1 className="shrink-0 font-light tracking-[-0.02em] leading-tight text-[1.5rem]">
             Projetos em <Em>revisão</Em>
           </h1>
-          <p className="mt-2 text-[0.9375rem] text-[var(--muted)]">
-            {ids.length === 0 ? "Nenhum projeto ainda. Comece cadastrando um cliente." : `${ids.length} ${ids.length === 1 ? "projeto" : "projetos"} · ${clients.length} ${clients.length === 1 ? "cliente" : "clientes"}`}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={lineButton} onClick={() => setAddingClient(true)}>
-            <Plus className="h-4 w-4" aria-hidden="true" /> Novo cliente
-          </button>
-          <button type="button" className={lineButton} disabled={clients.length === 0} onClick={() => setCreating(true)}>
-            <Plus className="h-4 w-4" aria-hidden="true" /> Novo projeto
-          </button>
-        </div>
-      </div>
-
-      {notice && (
-        <p role="alert" className="mb-6 text-[0.9375rem] text-red-300">
-          {notice}
-        </p>
-      )}
-
-      {ids.length > 0 ? (
-        <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 border-t border-[var(--line)] pb-12 flex-1">
-          <ol className="lg:col-span-4 lg:border-r lg:border-[var(--line)] lg:pr-6">
-            {projects.map((p) => (
-              <ProjectListItem key={p.id} base={p} clients={clients} active={p.id === current} onSelect={() => setSelected(p.id)} />
+          <div className="shrink-0 grid grid-cols-2 gap-2">
+            <button type="button" className={`${lineButton} px-2! whitespace-nowrap text-[0.875rem]`} onClick={() => setAddingClient(true)}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Novo cliente
+            </button>
+            <button type="button" className={`${lineButton} px-2! whitespace-nowrap text-[0.875rem]`} disabled={clients.length === 0} onClick={() => setCreating(true)}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Novo projeto
+            </button>
+          </div>
+          <div className="shrink-0 flex gap-5 border-b border-[var(--line)]" role="tablist" aria-label="Listas">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`min-h-11 -mb-px border-b-2 text-[0.9375rem] transition-colors duration-200 ${
+                  tab === t.id ? "border-brand-accent text-foreground" : "border-transparent text-[var(--muted)] hover:text-foreground"
+                }`}
+              >
+                {t.label} <span className="tabular-nums text-[var(--muted)]">{t.count}</span>
+              </button>
             ))}
-          </ol>
-          <section className="lg:col-span-8 pt-6 lg:pt-8">{current && <ProjectDetail key={current} projectId={current} clients={clients} />}</section>
+          </div>
+          {notice && (
+            <p role="alert" className="shrink-0 text-[0.875rem] text-red-300">
+              {notice}
+            </p>
+          )}
+          <div className="tela:flex-1 tela:min-h-0 tela:rolagem">
+            {tab === "clientes" ? (
+              <ClientsList clients={clients} />
+            ) : ids.length === 0 ? (
+              <p className="text-[0.9375rem] leading-relaxed text-[var(--muted)]">
+                Nenhum projeto ainda. {clients.length === 0 ? "Comece cadastrando um cliente." : "Crie o primeiro em Novo projeto."}
+              </p>
+            ) : (
+              <ol className="flex flex-col gap-1">
+                {projects.map((p) => (
+                  <ProjectListItem key={p.id} base={p} clients={clients} active={p.id === current} onSelect={() => setSelected(p.id)} />
+                ))}
+              </ol>
+            )}
+          </div>
         </div>
-      ) : (
-        <div className="border-t border-[var(--line)] py-10 flex-1">
-          <ClientsList clients={clients} />
-        </div>
-      )}
 
-      {ids.length > 0 && clients.length > 0 && (
-        <div className="border-t border-[var(--line)] py-10">
-          <ClientsList clients={clients} />
-        </div>
-      )}
+        <section className="min-w-0 min-h-0 flex flex-col">
+          {current ? (
+            <ProjectDetail key={current} projectId={current} clients={clients} />
+          ) : (
+            <Split>
+              <p className="text-[1.5rem] font-light leading-snug">Nenhum filme em revisão.</p>
+              <p className="text-[0.9375rem] leading-relaxed text-foreground/85">
+                Cadastre o cliente, depois o projeto com o link não listado do YouTube. Ele recebe o aviso por e-mail.
+              </p>
+            </Split>
+          )}
+        </section>
+      </div>
 
       {addingClient && (
         <NewClient
@@ -151,7 +187,7 @@ function VerifyGate() {
   const [msg, setMsg] = useState<string | null>(null);
   return (
     <PortalShell who="Fabian">
-      <div className="py-16 max-w-[560px] flex flex-col gap-5">
+      <Split>
         <h1 className="text-[2rem] font-light tracking-[-0.02em]">Confirme o seu e-mail</h1>
         <p className="text-[1rem] leading-relaxed text-foreground/85">
           O painel só abre depois que o endereço {ADMIN_EMAIL} for confirmado. Abra o e-mail do Firebase na caixa contato@ (ou no Gmail, que recebe a
@@ -198,7 +234,7 @@ function VerifyGate() {
             {sent ? "E-mail reenviado" : "Reenviar o e-mail"}
           </button>
         </div>
-      </div>
+      </Split>
     </PortalShell>
   );
 }
@@ -219,21 +255,23 @@ function ProjectListItem({
   const st = projectStatus(p);
   const client = clients.find((c) => c.id === p.clientId);
   return (
-    <li className="border-b border-[var(--line)]">
+    <li>
       <button
         type="button"
         onClick={onSelect}
-        className={`w-full text-left py-4 pl-3 -ml-3 border-l-2 transition-colors duration-200 ${
-          active ? "border-brand-accent" : "border-transparent hover:border-foreground/20"
+        aria-current={active ? "true" : undefined}
+        className={`w-full flex gap-3 text-left p-2 rounded-[3px] transition-colors duration-200 ${
+          active ? "bg-foreground/[0.09]" : "hover:bg-foreground/[0.04]"
         }`}
       >
-        <span className={`${meta} block`}>{client?.company ?? "Cliente"}</span>
-        <span className="block mt-1 text-[1.0625rem]">{p.title}</span>
-        <span className="mt-2 flex items-center justify-between gap-3 text-[0.8125rem] text-[var(--muted)]">
-          <span className="flex items-center gap-2">
+        <VideoThumb videoId={currentVersion(p).youtubeId} small className="shrink-0 w-28 aspect-video self-start rounded-[2px]" />
+        <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+          <span className="block text-[0.9375rem] leading-snug">{p.title}</span>
+          <span className={`${meta} block`}>{client?.company ?? "Cliente"}</span>
+          <span className="flex items-center gap-2 text-[0.8125rem] text-[var(--muted)]">
             <StatusDot status={st} /> {statusLabelAdmin[st]} · V{currentVersion(p).n}
           </span>
-          <span className="tabular-nums">
+          <span className="text-[0.8125rem] text-[var(--muted)] tabular-nums">
             {roundsUsed(p)}/{p.contractRounds} refações
           </span>
         </span>
@@ -245,41 +283,45 @@ function ProjectListItem({
 function ClientsList({ clients }: { clients: PortalClient[] }) {
   const [sent, setSent] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  if (clients.length === 0) return null;
+  if (clients.length === 0) return <p className="text-[0.9375rem] text-[var(--muted)]">Nenhum cliente ainda.</p>;
   return (
-    <div>
-      <h2 className="text-[1.125rem] mb-3">Clientes</h2>
-      <ol className="border-t border-[var(--line)]">
-        {clients.map((c) => (
-          <li key={c.id} className="py-3 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[0.9375rem]">
-            <span>
-              {c.company} <span className="text-[var(--muted)]">· {c.contact} · {c.email}</span>
-            </span>
-            <button
-              type="button"
-              className="text-[0.8125rem] text-[var(--muted)] underline underline-offset-4 decoration-foreground/30 hover:text-foreground"
-              onClick={async () => {
-                setFailed(null);
-                try {
-                  await resendInvite(c.email);
-                  setSent(c.id);
-                } catch {
-                  setFailed(c.id);
-                }
-              }}
-            >
-              {failed === c.id ? "Não saiu. Tentar de novo" : sent === c.id ? "Link enviado" : "Reenviar link de senha"}
-            </button>
-          </li>
-        ))}
-      </ol>
-    </div>
+    <ol className="flex flex-col">
+      {clients.map((c) => (
+        <li key={c.id} className="py-3 border-b border-[var(--line)] text-[0.9375rem]">
+          <span className="block">{c.company}</span>
+          <span className={`${meta} block`}>
+            {c.contact} · {c.email}
+          </span>
+          <button
+            type="button"
+            className={`${textButton} underline underline-offset-4 decoration-foreground/30`}
+            onClick={async () => {
+              setFailed(null);
+              try {
+                await resendInvite(c.email);
+                setSent(c.id);
+              } catch {
+                setFailed(c.id);
+              }
+            }}
+          >
+            {failed === c.id ? "Não saiu. Tentar de novo" : sent === c.id ? "Link enviado" : "Reenviar link de senha"}
+          </button>
+        </li>
+      ))}
+    </ol>
   );
 }
 
 function ProjectDetail({ projectId, clients }: { projectId: string; clients: PortalClient[] }) {
   const { project } = useProject(projectId);
-  if (!project) return null;
+  if (!project)
+    return (
+      <div className="flex-1 flex flex-col gap-4 p-4 md:p-6" role="status" aria-label="Carregando o projeto">
+        <div className="portal-skeleton h-16" />
+        <div className="portal-skeleton h-64 tela:h-auto tela:flex-1" />
+      </div>
+    );
   return <ProjectDetailInner key={project.versions.length} project={project} clients={clients} />;
 }
 
@@ -323,207 +365,216 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
   };
 
   return (
-    <div className="flex flex-col gap-10">
-      <div className="flex flex-wrap items-start justify-between gap-6">
-        <div className="min-w-0 flex-1">
-          <p className={meta}>
-            {client.company} · {client.contact}
-          </p>
-          <h2 className="mt-2 text-[1.75rem] lg:text-[2rem] font-light tracking-[-0.02em]">{project.title}</h2>
-          <p className="mt-1 text-[0.9375rem] text-[var(--muted)] flex items-center gap-2">
-            <StatusDot status={st} /> {statusLabelAdmin[st]} · {project.format}
-          </p>
-        </div>
-        <div className="flex flex-col gap-2.5 items-start">
-          <span className={meta}>Refações no contrato</span>
-          <div className="flex items-center gap-4">
-            <RoundsMeter used={roundsUsed(project)} total={project.contractRounds} compact />
-            <div className="flex">
-              <button
-                type="button"
-                aria-label="Menos uma refação no contrato"
-                className="press h-8 w-8 grid place-items-center border border-[var(--line)] rounded-l-[3px] hover:border-foreground/40 disabled:opacity-40"
-                disabled={project.contractRounds <= 0}
-                onClick={() => updateProject(project.id, { contractRounds: Math.max(0, project.contractRounds - 1) }).catch(notSaved)}
-              >
-                <Minus className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label="Mais uma refação no contrato"
-                className="press h-8 w-8 grid place-items-center border border-l-0 border-[var(--line)] rounded-r-[3px] hover:border-foreground/40"
-                onClick={() => updateProject(project.id, { contractRounds: project.contractRounds + 1 }).catch(notSaved)}
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {fail && (
-        <p role="alert" className="-mb-4 text-[0.875rem] text-red-300">
-          {fail}
-        </p>
-      )}
-
-      {/* O que fazer agora */}
-      {lastRequest && (
-        <div className="border border-brand-accent/30 bg-brand-accent/[0.04] rounded-[3px] p-5 lg:p-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-3 mb-4">
-            <h3 className="text-[1.125rem]">
-              Refação pedida na V{lastRequest.n}
-              {isExtraRound(project, lastRequest.n) && <span className="text-red-300"> · rodada extra</span>}
-            </h3>
-            <span className="text-[0.8125rem] text-[var(--muted)]">
-              {lastRequest.decision?.by} · {formatDateTime(lastRequest.decision!.at)}
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 md:px-6 py-4 border-b border-[var(--line)]">
+        <div className="min-w-0">
+          <h2 className="text-[1.5rem] font-light tracking-[-0.02em] leading-tight">{project.title}</h2>
+          <p className="mt-1.5 text-[0.875rem] text-[var(--muted)] flex items-center gap-2">
+            <StatusDot status={st} />
+            <span className="min-w-0">
+              {statusLabelAdmin[st]} · {project.format} · {client.company} · {client.contact}
             </span>
-          </div>
-          <ol className="flex flex-col">
-            {[...lastRequest.comments]
-              .sort((a, b) => a.t - b.t)
-              .map((c, i) => (
-                <li key={c.id} className="flex items-start gap-3 py-2.5 border-t border-[var(--line)]">
-                  <input
-                    type="checkbox"
-                    checked={!!c.done}
-                    onChange={() => setCommentDone(project.id, c.id, !c.done).catch(notSaved)}
-                    className="mt-1 accent-[#C5A059] h-4 w-4"
-                    aria-label={`Marcar o comentário ${i + 1} como ajustado`}
-                  />
-                  <span className="shrink-0 text-[0.75rem] tabular-nums text-brand-accent mt-0.5">{formatTime(c.t)}</span>
-                  <span className={`text-[0.9375rem] leading-[1.5] ${c.done ? "line-through text-[var(--muted)]" : "text-foreground/90"}`}>{c.text}</span>
-                </li>
-              ))}
-          </ol>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className={`${lineButton} h-9 px-4 text-[0.875rem]`} onClick={copyNotes}>
-              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copiado" : "Copiar lista com timecodes"}
-            </button>
-          </div>
+          </p>
         </div>
-      )}
-
-      {/* Publicar nova versão */}
-      {st !== "aprovado" && (
-        <div className="flex flex-col gap-3">
-          <h3 className="text-[1.125rem]">Publicar a V{latest.n + (latest.decision ? 1 : 0)}</h3>
-          {!latest.decision && (
-            <p className="text-[0.875rem] text-[var(--muted)]">A V{latest.n} ainda está com o cliente. Publicar agora substitui a versão em revisão.</p>
-          )}
-          <div className="grid sm:grid-cols-[1fr_auto] gap-2">
-            <input
-              className={field}
-              placeholder="Link do vídeo não listado no YouTube"
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-            />
+        <div className="flex items-center gap-3">
+          <span className={meta}>Refações</span>
+          <RoundsMeter used={roundsUsed(project)} total={project.contractRounds} compact />
+          <div className="flex">
             <button
               type="button"
-              className={goldButton}
-              disabled={!linkId || busy}
-              onClick={async () => {
-                setBusy(true);
-                setFail(null);
-                try {
-                  await publishVersion(project, linkId!, note.trim());
-                  setLink("");
-                  setNote("");
-                } catch {
-                  setFail("A versão não foi publicada. Tente de novo.");
-                } finally {
-                  setBusy(false);
-                }
-              }}
+              aria-label="Menos uma refação no contrato"
+              className="press h-11 w-11 grid place-items-center border border-[var(--control)] rounded-l-[3px] hover:border-foreground/70 disabled:opacity-40"
+              disabled={project.contractRounds <= 0}
+              onClick={() => updateProject(project.id, { contractRounds: Math.max(0, project.contractRounds - 1) }).catch(notSaved)}
             >
-              Publicar
+              <Minus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Mais uma refação no contrato"
+              className="press h-11 w-11 grid place-items-center border border-l-0 border-[var(--control)] rounded-r-[3px] hover:border-foreground/70"
+              onClick={() => updateProject(project.id, { contractRounds: project.contractRounds + 1 }).catch(notSaved)}
+            >
+              <Plus className="h-4 w-4" />
             </button>
           </div>
-          {link && !linkId && <p className="text-[0.8125rem] text-red-300">Não reconheci esse link do YouTube.</p>}
-          <textarea
-            className={`${field} min-h-[72px]`}
-            placeholder="Nota para o cliente (o que mudou nesta versão)"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
         </div>
-      )}
-
-      {/* Entrega final */}
-      <div className="flex flex-col gap-3">
-        <h3 className="text-[1.125rem]">Arquivo final em alta</h3>
-        <p className="text-[0.875rem] text-[var(--muted)]">Link do Google Drive. O botão de download aparece para o cliente depois da aprovação.</p>
-        <div className="grid sm:grid-cols-[1fr_auto] gap-2">
-          <input className={field} placeholder="https://drive.google.com/…" value={drive} onChange={(e) => setDrive(e.target.value)} />
-          <button
-            type="button"
-            className={lineButton}
-            disabled={badDrive}
-            onClick={async () => {
-              setFail(null);
-              try {
-                await updateProject(project.id, { finalDriveUrl: driveUrl ?? "" });
-              } catch {
-                notSaved();
-                return;
-              }
-              setDrive(driveUrl ?? "");
-              setSaved(true);
-              setTimeout(() => setSaved(false), 1600);
-            }}
-          >
-            {saved ? "Salvo" : "Salvar"}
-          </button>
-        </div>
-        {badDrive && <p className="text-[0.8125rem] text-red-300">Cole o link completo, começando com https://.</p>}
       </div>
 
-      {/* Histórico */}
-      <div>
-        <h3 className="text-[1.125rem] mb-3">Histórico</h3>
-        <ol className="border-t border-[var(--line)]">
-          {[...project.versions].reverse().map((v) => (
-            <li key={v.n} className="py-3 border-b border-[var(--line)] flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[0.9375rem]">
-              <span>
-                V{v.n} <span className="text-[var(--muted)]">· publicada {formatDateTime(v.uploadedAt)}</span>
-              </span>
-              <span className="text-[0.875rem] text-[var(--muted)]">
-                {v.decision
-                  ? `${v.decision.type === "aprovado" ? "Aprovada" : `Refação pedida (${v.comments.length})`} por ${v.decision.by}, ${formatDateTime(v.decision.at)}`
-                  : "Com o cliente"}
-              </span>
-            </li>
-          ))}
-        </ol>
-        {sent.length === 0 && <p className="mt-3 text-[0.875rem] text-[var(--muted)]">O cliente ainda não enviou nada.</p>}
-      </div>
+      <div className="flex-1 min-h-0 flex flex-col xl:grid xl:grid-cols-[minmax(0,1.35fr)_minmax(21rem,1fr)] tela:grid-rows-[minmax(0,1fr)] tela:max-xl:overflow-y-auto">
+        {/* O filme e o que já aconteceu com ele */}
+        <div className="min-w-0 min-h-0 flex flex-col gap-4 p-4 md:p-6 xl:tela:rolagem">
+          <VideoThumb videoId={latest.youtubeId} whole className="shrink-0 aspect-video xl:tela:aspect-auto xl:tela:shrink xl:tela:flex-1 xl:tela:min-h-48 rounded-[3px]" />
+          <div className="shrink-0 flex flex-wrap gap-2">
+            <Link href={`/cliente/projetos/${project.id}`} className={`${lineButton} text-[0.875rem]`}>
+              <ExternalLink className="h-4 w-4" aria-hidden="true" /> Ver como o cliente vê
+            </Link>
+            <button
+              type="button"
+              className={`${lineButton} text-[0.875rem]`}
+              onClick={async () => {
+                setFail(null);
+                const url = `${window.location.origin}/cliente/projetos/${project.id}`;
+                try {
+                  await navigator.clipboard.writeText(url);
+                } catch {
+                  setFail(`O navegador não deixou copiar. O link é ${url}`);
+                  return;
+                }
+                setLinkCopied(true);
+                setTimeout(() => setLinkCopied(false), 1600);
+              }}
+            >
+              {linkCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+              {linkCopied ? "Link copiado" : "Copiar link para o cliente"}
+            </button>
+          </div>
+          <div className="shrink-0">
+            <h3 className="text-[1rem] font-medium mb-2">Histórico</h3>
+            <ol className="border-t border-[var(--line)] max-h-40 rolagem">
+              {[...project.versions].reverse().map((v) => (
+                <li key={v.n} className="py-2.5 border-b border-[var(--line)] flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[0.875rem]">
+                  <span>
+                    V{v.n} <span className="text-[var(--muted)]">· publicada {formatDateTime(v.uploadedAt)}</span>
+                  </span>
+                  <span className="text-[var(--muted)]">
+                    {v.decision
+                      ? `${v.decision.type === "aprovado" ? "Aprovada" : `Refação pedida (${v.comments.length})`} por ${v.decision.by}, ${formatDateTime(v.decision.at)}`
+                      : "Com o cliente"}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            {sent.length === 0 && <p className="mt-2 text-[0.8125rem] text-[var(--muted)]">O cliente ainda não enviou nada.</p>}
+          </div>
+        </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Link
-          href={`/cliente/projetos/${project.id}`}
-          className={`${lineButton} h-9 px-4 text-[0.875rem]`}
-        >
-          <ExternalLink className="h-4 w-4" aria-hidden="true" /> Ver como o cliente vê
-        </Link>
-        <button
-          type="button"
-          className={`${lineButton} h-9 px-4 text-[0.875rem]`}
-          onClick={async () => {
-            setFail(null);
-            const url = `${window.location.origin}/cliente/projetos/${project.id}`;
-            try {
-              await navigator.clipboard.writeText(url);
-            } catch {
-              setFail(`O navegador não deixou copiar. O link é ${url}`);
-              return;
-            }
-            setLinkCopied(true);
-            setTimeout(() => setLinkCopied(false), 1600);
-          }}
-        >
-          {linkCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
-          {linkCopied ? "Link copiado" : "Copiar link para o cliente"}
-        </button>
+        {/* O que fazer agora */}
+        <div className="min-w-0 min-h-0 flex flex-col gap-6 p-4 md:p-6 border-t xl:border-t-0 xl:border-l border-[var(--line)] xl:tela:rolagem">
+          {fail && (
+            <p role="alert" className="shrink-0 -mb-2 text-[0.875rem] text-red-300">
+              {fail}
+            </p>
+          )}
+
+          {lastRequest && (
+            <div className="shrink-0 flex flex-col border border-brand-accent/40 bg-brand-accent/[0.05] rounded-[3px] p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                <h3 className="text-[1rem] font-medium">
+                  Refação pedida na V{lastRequest.n}
+                  {isExtraRound(project, lastRequest.n) && <span className="text-red-300"> · rodada extra</span>}
+                </h3>
+                <span className={meta}>
+                  {lastRequest.decision?.by} · {formatDateTime(lastRequest.decision!.at)}
+                </span>
+              </div>
+              <ol className="flex flex-col max-h-64 rolagem">
+                {[...lastRequest.comments]
+                  .sort((a, b) => a.t - b.t)
+                  .map((c, i) => (
+                    <li key={c.id} className="border-t border-[var(--line)]">
+                      <label className="flex items-start gap-3 py-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!!c.done}
+                          onChange={() => setCommentDone(project.id, c.id, !c.done).catch(notSaved)}
+                          className="mt-0.5 accent-[#C5A059] h-5 w-5 shrink-0"
+                          aria-label={`Marcar o comentário ${i + 1} como ajustado`}
+                        />
+                        <span className="shrink-0 text-[0.8125rem] tabular-nums text-brand-accent mt-0.5">{formatTime(c.t)}</span>
+                        <span className={`text-[0.9375rem] leading-[1.5] ${c.done ? "line-through text-[var(--muted)]" : "text-foreground"}`}>{c.text}</span>
+                      </label>
+                    </li>
+                  ))}
+              </ol>
+              <button type="button" className={`${lineButton} mt-3 self-start text-[0.875rem]`} onClick={copyNotes}>
+                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copiado" : "Copiar lista com timecodes"}
+              </button>
+            </div>
+          )}
+
+          {/* Publicar nova versão */}
+          {st !== "aprovado" && (
+            <div className="flex flex-col gap-2 xl:tela:flex-1">
+              <h3 className="text-[1rem] font-medium">Publicar a V{latest.n + (latest.decision ? 1 : 0)}</h3>
+              {!latest.decision && (
+                <p className="text-[0.875rem] text-[var(--muted)]">A V{latest.n} ainda está com o cliente. Publicar agora substitui a versão em revisão.</p>
+              )}
+              <div className="grid sm:grid-cols-[1fr_auto] gap-2">
+                <input
+                  className={field}
+                  aria-label="Link do vídeo da nova versão"
+                  placeholder="Link do vídeo não listado no YouTube"
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className={goldButton}
+                  disabled={!linkId || busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setFail(null);
+                    try {
+                      await publishVersion(project, linkId!, note.trim());
+                      setLink("");
+                      setNote("");
+                    } catch {
+                      setFail("A versão não foi publicada. Tente de novo.");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Publicar
+                </button>
+              </div>
+              {link && !linkId && <p className="text-[0.8125rem] text-red-300">Não reconheci esse link do YouTube.</p>}
+              <textarea
+                className={`${field} min-h-24 resize-none xl:tela:flex-1`}
+                aria-label="Nota para o cliente"
+                placeholder="Nota para o cliente (o que mudou nesta versão)"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+          )}
+
+          {/* Entrega final */}
+          <div className="shrink-0 flex flex-col gap-2">
+            <h3 className="text-[1rem] font-medium">Arquivo final em alta</h3>
+            <p className="text-[0.875rem] text-[var(--muted)]">Link do Google Drive. O botão de download aparece para o cliente depois da aprovação.</p>
+            <div className="grid sm:grid-cols-[1fr_auto] gap-2">
+              <input
+                className={field}
+                aria-label="Link do arquivo final no Drive"
+                placeholder="https://drive.google.com/…"
+                value={drive}
+                onChange={(e) => setDrive(e.target.value)}
+              />
+              <button
+                type="button"
+                className={lineButton}
+                disabled={badDrive}
+                onClick={async () => {
+                  setFail(null);
+                  try {
+                    await updateProject(project.id, { finalDriveUrl: driveUrl ?? "" });
+                  } catch {
+                    notSaved();
+                    return;
+                  }
+                  setDrive(driveUrl ?? "");
+                  setSaved(true);
+                  setTimeout(() => setSaved(false), 1600);
+                }}
+              >
+                {saved ? "Salvo" : "Salvar"}
+              </button>
+            </div>
+            {badDrive && <p className="text-[0.8125rem] text-red-300">Cole o link completo, começando com https://.</p>}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -551,15 +602,10 @@ function NewProject({
   const cancel = () => {
     if (!busy) onCancel();
   };
-  useEscape(cancel);
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={cancel}>
+    <Modal labelledBy="np-title" onClose={cancel}>
       <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="np-title"
-        onClick={(e) => e.stopPropagation()}
         onSubmit={async (e) => {
           e.preventDefault();
           if (!title.trim() || !id || !clientId) return;
@@ -573,7 +619,7 @@ function NewProject({
             setBusy(false);
           }
         }}
-        className="w-full max-w-[480px] bg-[#111214] border border-[var(--line)] rounded-[4px] p-6 lg:p-7 flex flex-col gap-4"
+        className="flex flex-col gap-4"
       >
         <h2 id="np-title" className="text-[1.375rem] font-light">
           Novo projeto
@@ -582,7 +628,7 @@ function NewProject({
           <span className={meta}>Cliente</span>
           <select className={field} value={clientId} onChange={(e) => setClientId(e.target.value)}>
             {clients.map((c) => (
-              <option key={c.id} value={c.id} className="bg-[#111214]">
+              <option key={c.id} value={c.id} className="bg-[var(--panel)]">
                 {c.company} · {c.contact}
               </option>
             ))}
@@ -622,7 +668,7 @@ function NewProject({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -646,15 +692,10 @@ function NewClient({
   const cancel = () => {
     if (!busy) onCancel();
   };
-  useEscape(cancel);
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-5" onClick={cancel}>
+    <Modal labelledBy="nc-title" onClose={cancel}>
       <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="nc-title"
-        onClick={(e) => e.stopPropagation()}
         onSubmit={async (e) => {
           e.preventDefault();
           if (!ok) return;
@@ -673,7 +714,7 @@ function NewClient({
             setBusy(false);
           }
         }}
-        className="w-full max-w-[480px] bg-[#111214] border border-[var(--line)] rounded-[4px] p-6 lg:p-7 flex flex-col gap-4"
+        className="flex flex-col gap-4"
       >
         <h2 id="nc-title" className="text-[1.375rem] font-light">
           Novo cliente
@@ -704,6 +745,6 @@ function NewClient({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

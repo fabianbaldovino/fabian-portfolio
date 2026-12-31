@@ -12,6 +12,9 @@
 @custom-variant h-sm (@media (min-width: 64rem) and (max-height: 810px));
 @custom-variant h-xs (@media (min-width: 64rem) and (max-height: 730px));
 @custom-variant h-2xs (@media (min-width: 64rem) and (max-height: 660px));
+/* Área do cliente: no computador com altura suficiente, a tela inteira cabe sem rolar. */
+@custom-variant tela (@media (min-width: 64rem) and (min-height: 38rem));
+@utility rolagem { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
 
 @theme {
   --color-background: var(--background);
@@ -148,6 +151,20 @@ body:has(.sala) { padding: 0; }
 body:has(.sala) .wa-bubble { display: none; }
 /* Área do cliente: sem a barra de WhatsApp no celular, que cobria o player. */
 body:has(.portal) .wa-bar { display: none; }
+
+/* Área do cliente é ferramenta: bordas de campo e botão com 3:1, um segundo tom de
+   superfície para os painéis e os detalhes do navegador na paleta da sala. */
+.portal {
+  --control: rgba(232, 206, 194, 0.42);
+  --panel: #121316;
+  color-scheme: dark;
+  accent-color: #c5a059;
+  caret-color: #c5a059;
+}
+.portal ::selection { background: #c5a059; color: #0c0d0f; }
+.portal-skeleton { background: rgba(232, 206, 194, 0.07); border-radius: 3px; animation: portal-pulse 1.4s ease-in-out infinite; }
+@keyframes portal-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .portal-skeleton { animation: none; } }
 
 /* Luz ambiente do reel: cores registradas para poderem transicionar. */
 @property --amb-a { syntax: "<color>"; inherits: false; initial-value: #1b1d20; }
