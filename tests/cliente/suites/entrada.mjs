@@ -136,6 +136,14 @@ export async function run(b, { browser, youtube }) {
   await v.waitForURL("**/cliente");
   b.check("no celular o menu leva à área do cliente", true);
 
+  // Chegar pelo menu tem de carregar a página inteira: /cliente tem regras de segurança próprias,
+  // e a navegação interna do Next manteria as do resto do site, que bloqueiam o login.
+  await v.fill("input[type=email]", c.email);
+  await v.fill("input[type=password]", PASSWORD);
+  await v.click("button[type=submit]");
+  const entered = await v.waitForURL("**/cliente/projetos", { timeout: 20_000 }).then(() => true, () => false);
+  b.check("vindo pelo menu, o login funciona", entered);
+
   const all = [ana, admin, visitor, ...extra];
   b.check("sem exceções nas telas", all.every((x) => x.errors.length === 0), all.flatMap((x) => x.errors).slice(0, 3).join(" | "));
 }
