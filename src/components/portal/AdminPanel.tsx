@@ -291,6 +291,7 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
   const [note, setNote] = useState("");
   const [drive, setDrive] = useState(project.finalDriveUrl ?? "");
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const linkId = parseYoutubeId(link);
 
   const [busy, setBusy] = useState(false);
@@ -504,6 +505,25 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
         >
           <ExternalLink className="h-4 w-4" aria-hidden="true" /> Ver como o cliente vê
         </Link>
+        <button
+          type="button"
+          className={`${lineButton} h-9 px-4 text-[0.875rem]`}
+          onClick={async () => {
+            setFail(null);
+            const url = `${window.location.origin}/cliente/projetos/${project.id}`;
+            try {
+              await navigator.clipboard.writeText(url);
+            } catch {
+              setFail(`O navegador não deixou copiar. O link é ${url}`);
+              return;
+            }
+            setLinkCopied(true);
+            setTimeout(() => setLinkCopied(false), 1600);
+          }}
+        >
+          {linkCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+          {linkCopied ? "Link copiado" : "Copiar link para o cliente"}
+        </button>
       </div>
     </div>
   );
@@ -673,7 +693,7 @@ function NewClient({
         {err && <p className="text-[0.8125rem] text-red-300">{err}</p>}
         {taken && <p className="text-[0.8125rem] text-red-300">Já existe um cliente com esse e-mail.</p>}
         <p className="text-[0.8125rem] leading-relaxed text-[var(--muted)]">
-          O cliente recebe neste e-mail um link para criar a própria senha. Depois é só ele entrar em fabian.art.br/cliente.
+          O cliente recebe neste e-mail um link para criar a própria senha. Se o e-mail for do Google, ele pode ignorar o link e usar o botão Entrar com Google em fabian.art.br/cliente.
         </p>
         <div className="mt-2 flex gap-2 justify-end">
           <button type="button" className={lineButton} disabled={busy} onClick={onCancel}>

@@ -113,6 +113,9 @@ Testes (`scripts/test-firestore-rules.mjs`): 38 casos, todos com o resultado esp
   - Ele envia o pedido de refação ou aprova. Os dois passam por um diálogo de confirmação, e a aprovação exige marcar uma caixa.
   - A decisão é gravada e dispara o aviso por e-mail.
 - **Nova versão:** o admin cola o link do YouTube. Se a versão atual já tem decisão, entra a V(n+1). Se não tem, a versão em revisão é substituída e os comentários dela continuam valendo. Depois o cliente recebe um aviso.
+- **Entrar com Google** (botão em `/cliente`): vale para o e-mail que já está cadastrado; a conta é a mesma (mesmo `uid`). Um e-mail sem cadastro é recusado e a conta recém-criada é apagada. Precisa do provedor Google ligado no console (Authentication > Método de login) e de `www.fabian.art.br` em Domínios autorizados.
+- **Link direto:** o painel tem "Copiar link para o cliente". Quem abre sem estar logado entra e cai no projeto (`/cliente?volta=...`, que só aceita endereços de projeto).
+- O menu do site tem o link "Área do cliente".
 
 ## 7. Avisos por e-mail (`src/app/api/cliente/aviso/route.ts`)
 

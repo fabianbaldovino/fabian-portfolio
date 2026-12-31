@@ -73,6 +73,11 @@ export default function SalaNav() {
               Contato
             </button>
           </li>
+          <li className="pl-[clamp(1.25rem,2.6vw,2.5rem)] border-l border-[var(--line)]">
+            <Link href="/cliente" prefetch={false} rel="nofollow" className={linkClass}>
+              Área do cliente
+            </Link>
+          </li>
         </ul>
 
         <button
@@ -113,6 +118,11 @@ export default function SalaNav() {
             >
               Contato
             </button>
+          </li>
+          <li className="border-t border-[var(--line)] mt-6">
+            <Link href="/cliente" prefetch={false} rel="nofollow" onClick={() => setOpen(false)} className="flex items-center min-h-14 text-[1.125rem] text-brand-accent">
+              Área do cliente
+            </Link>
           </li>
         </ul>
       </div>

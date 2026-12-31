@@ -34,7 +34,12 @@ export default function ClientProjects() {
       </div>
 
       {error && <p className="mb-8 text-[0.9375rem] text-red-300">Não foi possível carregar os projetos. Atualize a página.</p>}
-      {projects && projects.length === 0 && (
+      {client === null && (
+        <p role="status" className="border-t border-[var(--line)] py-8 text-[1rem] text-[var(--muted)] leading-relaxed max-w-[56ch]">
+          Não encontramos um cadastro para {state.user.email}. Saia e entre com o e-mail que você passou ao Fabian.
+        </p>
+      )}
+      {client && projects && projects.length === 0 && (
         <p className="border-t border-[var(--line)] py-8 mb-12 text-[1rem] text-[var(--muted)] leading-relaxed max-w-[56ch]">
           Ainda não há nenhum filme para revisar. Quando a primeira versão estiver pronta, ela aparece aqui e você recebe um aviso por e-mail.
         </p>
