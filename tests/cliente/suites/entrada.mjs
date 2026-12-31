@@ -1,5 +1,6 @@
 // Como se entra: link direto do projeto, Sair, botão Google, menu do site e o link que o painel copia.
 import path from "node:path";
+import { chromium } from "playwright";
 import { GoogleAuthProvider, getAdditionalUserInfo, signInWithCredential } from "firebase/auth";
 import { createUser, sdk, seed } from "../lib/firebase.mjs";
 import { adminPanel, freshWorld, PASSWORD, project } from "../lib/cenario.mjs";
@@ -73,12 +74,16 @@ export async function run(b, { browser, youtube }) {
   // O botão na tela, com a janela do Google do emulador. O Firebase carrega um script de
   // apis.google.com mesmo no emulador; sem acesso a ele, esta parte fica sem teste.
   const extra = [];
-  if (await fetch("https://apis.google.com/js/api.js").then((r) => r.ok, () => false)) await popup();
+  const probe = await person(browser, { youtube });
+  const reachable = await probe.page.goto("https://apis.google.com/js/api.js").then((r) => r.ok(), () => false);
+  await probe.context.close();
+  // O navegador reduzido do Playwright não conclui essa janela; usa o Chromium completo.
+  if (reachable) await popup(await chromium.launch({ channel: "chromium", headless: true }));
   else b.number("Janela do Google", "NÃO TESTADA (sem acesso a apis.google.com)");
 
-  async function popup() {
+  async function popup(full) {
     const google = async (email) => {
-      const g = await person(browser, { youtube });
+      const g = await person(full, { youtube });
       await g.page.goto(`${WEB}/cliente/projetos/direto`);
       await g.page.waitForURL("**/cliente?volta=**");
       const opened = g.page.waitForEvent("popup");
@@ -101,11 +106,13 @@ export async function run(b, { browser, youtube }) {
     ]);
     const g = await google("dora@gmail.com");
     await g.page.waitForURL("**/cliente/projetos/direto", { timeout: 30_000 });
-    b.check("botão Google volta para o link aberto (projeto de outro continua fechado)", await g.page.getByText("Projeto não encontrado").isVisible());
+    await g.page.getByText("Projeto não encontrado").waitFor();
+  b.check("botão Google volta para o link aberto (projeto de outro continua fechado)", true);
     await g.page.goto(`${WEB}/cliente/projetos/dela`);
     await g.page.getByRole("heading", { name: "Filme da Dora" }).waitFor();
     b.check("cliente do Google vê o próprio projeto", true);
     extra.push(stray, g);
+    await full.close();
   }
 
   // Menu do site.
