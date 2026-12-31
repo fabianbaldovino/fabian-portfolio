@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { FirebaseError } from "firebase/app";
 import { applyActionCode, confirmPasswordReset, signInWithEmailAndPassword, verifyPasswordResetCode } from "firebase/auth";
 import PortalShell, { field, goldButton, meta } from "./PortalShell";
+import Split from "./Split";
 import { auth } from "@/lib/portal/firebase";
 
 type Action = { mode: string; code: string };
@@ -39,14 +40,14 @@ export default function EmailAction() {
 
   return (
     <PortalShell>
-      <div className="flex-1 py-12 lg:py-16 max-w-[520px] flex flex-col gap-6">
+      <Split>
         {!action && <PasteLink onParsed={setPasted} />}
         {action?.mode === "resetPassword" && <ResetPassword code={action.code} />}
         {action?.mode === "verifyEmail" && <VerifyEmail code={action.code} />}
         {action && action.mode !== "resetPassword" && action.mode !== "verifyEmail" && (
           <p className="text-[1rem]">Este link não é de criar senha nem de confirmar e-mail.</p>
         )}
-      </div>
+      </Split>
     </PortalShell>
   );
 }
@@ -64,7 +65,6 @@ function PasteLink({ onParsed }: { onParsed: (a: Action) => void }) {
         else setErr(true);
       }}
     >
-      <p className={meta}>Link do e-mail</p>
       <h1 className="text-[2rem] font-light tracking-[-0.02em] leading-tight">Cole o link que chegou por e-mail</h1>
       <p className="text-[1rem] leading-relaxed text-foreground/85">
         No e-mail para criar a senha ou confirmar o endereço, clique com o botão direito no link, copie o endereço e cole aqui.
@@ -112,7 +112,6 @@ function ResetPassword({ code }: { code: string }) {
         }
       }}
     >
-      <p className={meta}>Criar senha</p>
       <h1 className="text-[2rem] font-light tracking-[-0.02em] leading-tight">Escolha a sua senha</h1>
       <p className="text-[1rem] text-foreground/85">
         Para <span className="text-foreground">{email}</span>

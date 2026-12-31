@@ -11,7 +11,8 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
 } from "firebase/auth";
-import PortalShell, { field, goldButton, lineButton, meta } from "./PortalShell";
+import PortalShell, { field, goldButton, lineButton, meta, textButton } from "./PortalShell";
+import Split from "./Split";
 import { Em } from "@/components/sala/ui";
 import { auth } from "@/lib/portal/firebase";
 import { useAuth } from "@/lib/portal/auth";
@@ -113,22 +114,15 @@ export default function LoginForm() {
 
   return (
     <PortalShell>
-      <div className="flex-1 grid lg:grid-cols-12 gap-10 lg:gap-8 items-center py-12 lg:py-16">
-        <div className="lg:col-span-6 lg:pr-8">
-          <p className={`${meta} mb-5`}>Área do cliente</p>
-          <h1 className="font-light tracking-[-0.035em] leading-[1.04] text-[clamp(2.25rem,7vw,3rem)] lg:text-[clamp(2.75rem,4vw,4rem)] text-balance">
-            Assista, comente e aprove o seu <Em>filme</Em>.
-          </h1>
-          <p className="mt-6 max-w-[48ch] text-[1.0625rem] font-light leading-[1.7] text-foreground/80">
-            Cada versão fica aqui. Pause no ponto exato, escreva o que muda e envie tudo de uma vez. O número de
-            refações do contrato aparece no topo do projeto.
-          </p>
-        </div>
+      <Split>
+        <h1 className="font-light tracking-[-0.03em] leading-[1.08] text-[2.25rem] text-balance">
+          Assista, comente e aprove o seu <Em>filme</Em>.
+        </h1>
+        <p className="text-[0.9375rem] leading-relaxed text-[var(--muted)]">
+          Pause no ponto exato, escreva o que muda e envie tudo de uma vez.
+        </p>
 
-        <form
-          onSubmit={mode === "entrar" ? entrar : pedirSenha}
-          className="lg:col-span-5 lg:col-start-8 border-t lg:border-t-0 lg:border-l border-[var(--line)] pt-10 lg:pt-0 lg:pl-10 flex flex-col gap-5"
-        >
+        <form onSubmit={mode === "entrar" ? entrar : pedirSenha} className="flex flex-col gap-4 mt-2">
           {mode === "senha" && (
             <p className="text-[0.9375rem] leading-relaxed text-foreground/85">
               Primeiro acesso ou esqueceu a senha? Digite o seu e-mail e enviamos um link para você criar uma senha nova.
@@ -170,12 +164,18 @@ export default function LoginForm() {
               setMode(mode === "entrar" ? "senha" : "entrar");
               setMsg(null);
             }}
-            className="self-start text-[0.875rem] text-[var(--muted)] underline underline-offset-4 decoration-foreground/30 hover:text-foreground hover:decoration-foreground transition-colors duration-200"
+            className={`${textButton} self-start underline underline-offset-4 decoration-foreground/30`}
           >
             {mode === "entrar" ? "Primeiro acesso ou esqueci a senha" : "Voltar para entrar"}
           </button>
         </form>
-      </div>
+        <p className="sm:hidden text-[0.8125rem] text-[var(--muted)]">
+          Dúvidas:{" "}
+          <a href="mailto:contato@fabian.art.br" className="underline underline-offset-4">
+            contato@fabian.art.br
+          </a>
+        </p>
+      </Split>
     </PortalShell>
   );
 }

@@ -4,90 +4,159 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { ArrowRight } from "lucide-react";
-import PortalShell, { RoundsMeter, StatusDot, meta } from "./PortalShell";
+import PortalShell, { RoundsMeter, StatusDot, goldButton, meta } from "./PortalShell";
+import Split from "./Split";
+import VideoThumb from "./VideoThumb";
 import { Em } from "@/components/sala/ui";
 import { useAuth } from "@/lib/portal/auth";
-import { type ProjectDoc, useClient, useProjects, useProjectSummary } from "@/lib/portal/db";
-import { currentVersion, formatDate, projectStatus, roundsUsed, statusLabel } from "@/lib/portal/types";
+import { useClient, useProjectSummaries, useProjects } from "@/lib/portal/db";
+import { type PortalProject, currentVersion, formatDate, projectStatus, roundsUsed, statusLabel } from "@/lib/portal/types";
 
 export default function ClientProjects() {
   const router = useRouter();
   const state = useAuth();
   const uid = state.status === "in" ? state.user.uid : null;
   const client = useClient(uid);
-  const { items: projects, error } = useProjects(uid, false);
+  const { items: bases, error } = useProjects(uid, false);
+  const projects = useProjectSummaries(bases);
 
   useEffect(() => {
     if (state.status === "out") router.replace("/cliente");
     if (state.status === "in" && (state.isAdmin || state.adminUnverified)) router.replace("/cliente/painel");
   }, [state, router]);
 
-  if (state.status !== "in") return <PortalShell>{null}</PortalShell>;
+  if (state.status !== "in")
+    return (
+      <PortalShell>
+        <Loading />
+      </PortalShell>
+    );
+
+  const who = client ? `${client.contact} · ${client.company}` : (state.user.email ?? "");
+  const message = error
+    ? "Não foi possível carregar os projetos. Atualize a página."
+    : client === null
+      ? `Não encontramos um cadastro para ${state.user.email}. Saia e entre com o e-mail que você passou ao Fabian.`
+      : client && projects && projects.length === 0
+        ? "Ainda não há nenhum filme para revisar. Quando a primeira versão estiver pronta, ela aparece aqui e você recebe um aviso por e-mail."
+        : null;
+
+  if (message)
+    return (
+      <PortalShell who={who}>
+        <Split>
+          <h1 className="font-light tracking-[-0.03em] leading-[1.05] text-[2.25rem]">
+            Seus <Em>projetos</Em>
+          </h1>
+          <p role="status" className="text-[1rem] leading-relaxed text-foreground/85">
+            {message}
+          </p>
+        </Split>
+      </PortalShell>
+    );
+
+  if (!client || !projects)
+    return (
+      <PortalShell who={who}>
+        <Loading />
+      </PortalShell>
+    );
+
+  // O mais recente na frente; em destaque, o primeiro que espera uma resposta do cliente.
+  const recent = [...projects].sort((a, b) => currentVersion(b).uploadedAt.localeCompare(currentVersion(a).uploadedAt));
+  const featured = recent.find((p) => projectStatus(p) === "aguardando") ?? recent[0];
+  const others = recent.filter((p) => p !== featured);
 
   return (
-    <PortalShell who={client ? `${client.contact} · ${client.company}` : (state.user.email ?? "")}>
-      <div className="py-10 lg:py-14">
-        <p className={`${meta} mb-4`}>{client?.company ?? "Área do cliente"}</p>
-        <h1 className="font-light tracking-[-0.03em] leading-[1.05] text-[clamp(2rem,6vw,2.75rem)] lg:text-[3.25rem]">
-          Seus <Em>projetos</Em>
-        </h1>
+    <PortalShell who={who}>
+      <div
+        className={`flex-1 flex flex-col justify-center tela:grid tela:min-h-0 tela:grid-rows-[minmax(0,1fr)] ${
+          others.length ? "tela:grid-cols-[minmax(0,1fr)_minmax(22rem,28%)]" : "tela:grid-cols-[minmax(0,1fr)]"
+        }`}
+      >
+        <Featured p={featured} />
+        {others.length > 0 && (
+          <section className="min-w-0 min-h-0 flex flex-col px-4 md:px-6 pt-4 pb-4 border-t tela:border-t-0 tela:border-l border-[var(--line)] tela:bg-[var(--panel)]">
+            <h2 className="shrink-0 text-[1rem] font-medium mb-3">Outros projetos</h2>
+            <ol className="flex flex-col tela:flex-1 tela:min-h-0 tela:rolagem border-t border-[var(--line)]">
+              {others.map((p) => (
+                <Row key={p.id} p={p} />
+              ))}
+            </ol>
+          </section>
+        )}
       </div>
-
-      {error && <p className="mb-8 text-[0.9375rem] text-red-300">Não foi possível carregar os projetos. Atualize a página.</p>}
-      {client === null && (
-        <p role="status" className="border-t border-[var(--line)] py-8 text-[1rem] text-[var(--muted)] leading-relaxed max-w-[56ch]">
-          Não encontramos um cadastro para {state.user.email}. Saia e entre com o e-mail que você passou ao Fabian.
-        </p>
-      )}
-      {client && projects && projects.length === 0 && (
-        <p className="border-t border-[var(--line)] py-8 mb-12 text-[1rem] text-[var(--muted)] leading-relaxed max-w-[56ch]">
-          Ainda não há nenhum filme para revisar. Quando a primeira versão estiver pronta, ela aparece aqui e você recebe um aviso por e-mail.
-        </p>
-      )}
-      {projects && projects.length > 0 && (
-        <ol className="border-t border-[var(--line)] mb-12">
-          {projects.map((p, i) => (
-            <ProjectRow key={p.id} base={p} index={i} />
-          ))}
-        </ol>
-      )}
     </PortalShell>
   );
 }
 
-function ProjectRow({ base, index }: { base: ProjectDoc & { id: string }; index: number }) {
-  const p = useProjectSummary(base);
-  if (!p) return null;
+function Featured({ p }: { p: PortalProject }) {
   const st = projectStatus(p);
   const v = currentVersion(p);
   return (
-    <li className="border-b border-[var(--line)]">
-      <Link
-        href={`/cliente/projetos/${p.id}`}
-        className="group grid grid-cols-[2.5rem_1fr_auto] lg:grid-cols-[3rem_1.6fr_1fr_1fr_auto] items-center gap-x-4 gap-y-2 py-6 lg:py-7"
-      >
-        <span className="text-[0.875rem] tabular-nums text-[var(--muted)]">{String(index + 1).padStart(2, "0")}</span>
-        <span>
-          <span className="block text-[1.25rem] lg:text-[1.5rem] font-light tracking-[-0.015em] group-hover:text-white transition-colors duration-200">
-            {p.title}
+    <div className="relative min-w-0 min-h-0 flex flex-col">
+      <h1 className="shrink-0 px-4 md:px-6 py-4 tela:absolute tela:inset-x-0 tela:top-0 tela:z-10 tela:pb-16 tela:bg-gradient-to-b tela:from-background/85 tela:to-transparent tela:pointer-events-none font-light tracking-[-0.02em] text-[1.75rem]">
+        Seus <Em>projetos</Em>
+      </h1>
+      <ol aria-label="Em destaque" className="flex flex-col tela:flex-1 tela:min-h-0">
+        <li className="flex flex-col tela:flex-1 tela:min-h-0">
+          <Link href={`/cliente/projetos/${p.id}`} className="group flex flex-col tela:flex-1 tela:min-h-0 focus-visible:!-outline-offset-2">
+            <VideoThumb videoId={v.youtubeId} whole className="aspect-video tela:aspect-auto tela:flex-1 tela:min-h-0" />
+            <span className="shrink-0 flex flex-col tela:flex-row tela:items-center tela:justify-between gap-4 px-4 md:px-6 py-4">
+              <span className="min-w-0 flex flex-col gap-2">
+                <span className="block text-[1.75rem] font-light tracking-[-0.02em] leading-[1.15]">{p.title}</span>
+                <span className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.875rem] text-[var(--muted)]">
+                  <span className="flex items-center gap-2 text-foreground">
+                    <StatusDot status={st} /> {statusLabel[st]}
+                  </span>
+                  <span>
+                    {p.format} · V{v.n} enviada em {formatDate(v.uploadedAt)}
+                  </span>
+                  <span className="flex items-center gap-2.5">
+                    <span className={meta}>Refações</span>
+                    <RoundsMeter used={roundsUsed(p)} total={p.contractRounds} compact />
+                  </span>
+                </span>
+              </span>
+              <span className={`${goldButton} self-start tela:self-center group-hover:bg-[#d3b06c]`}>
+                {st === "aguardando" ? "Assistir e revisar" : "Abrir o projeto"}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </span>
+          </Link>
+        </li>
+      </ol>
+    </div>
+  );
+}
+
+/* Com poucos projetos, os quadros dividem a altura toda; com muitos, a lista rola. */
+function Row({ p }: { p: PortalProject }) {
+  const st = projectStatus(p);
+  const v = currentVersion(p);
+  return (
+    <li className="flex flex-col border-b border-[var(--line)] tela:flex-1 tela:min-h-56 tela:max-h-[26rem]">
+      <Link href={`/cliente/projetos/${p.id}`} className="group flex flex-col gap-2 py-3 tela:flex-1 tela:min-h-0 focus-visible:!-outline-offset-2">
+        <VideoThumb videoId={v.youtubeId} className="aspect-video tela:aspect-auto tela:flex-1 tela:min-h-0 rounded-[2px]" />
+        <span className="shrink-0 flex flex-col gap-1">
+          <span className="block text-[1rem] leading-snug group-hover:text-white transition-colors duration-200">{p.title}</span>
+          <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="flex items-center gap-2 text-[0.8125rem] text-[var(--muted)]">
+              <StatusDot status={st} /> {statusLabel[st]} · V{v.n}
+            </span>
+            <RoundsMeter used={roundsUsed(p)} total={p.contractRounds} compact />
           </span>
-          <span className="block text-[0.875rem] text-[var(--muted)] mt-1">
-            {p.format} · V{v.n} enviada em {formatDate(v.uploadedAt)}
-          </span>
         </span>
-        <span className="col-start-2 lg:col-start-auto flex items-center gap-2 text-[0.875rem]">
-          <StatusDot status={st} />
-          {statusLabel[st]}
-        </span>
-        <span className="col-start-2 lg:col-start-auto">
-          <span className={`${meta} block mb-1.5 lg:hidden`}>Refações</span>
-          <RoundsMeter used={roundsUsed(p)} total={p.contractRounds} compact />
-        </span>
-        <ArrowRight
-          aria-hidden="true"
-          className="row-start-1 col-start-3 lg:row-start-auto lg:col-start-auto h-5 w-5 text-[var(--muted)] group-hover:text-brand-accent group-hover:translate-x-0.5 transition-[color,transform] duration-200"
-        />
       </Link>
     </li>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="flex-1 flex flex-col tela:flex-row gap-4 p-4 md:p-6" role="status" aria-label="Carregando os projetos">
+      <div className="portal-skeleton aspect-video tela:aspect-auto tela:flex-1" />
+      <div className="portal-skeleton h-48 tela:h-auto tela:w-[24rem]" />
+    </div>
   );
 }

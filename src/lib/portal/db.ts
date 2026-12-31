@@ -167,6 +167,28 @@ export function useProjectSummary(base: ProjectDoc & { id: string }) {
   return useMemo(() => (items ? assemble(base, [], items) : null), [base, items]);
 }
 
+/** Os projetos do cliente já com as decisões, para escolher qual vem em destaque. */
+export function useProjectSummaries(bases: (ProjectDoc & { id: string })[] | null) {
+  const ids = bases?.map((b) => b.id).join(",") ?? "";
+  const [byId, setById] = useState<Record<string, DecisionRow[]>>({});
+  useEffect(() => {
+    if (!ids) return;
+    const stops = ids.split(",").map((id) =>
+      onSnapshot(
+        collection(db, "projects", id, "decisions"),
+        (s) => setById((m) => ({ ...m, [id]: s.docs.map((d) => toDecision(d.data())) })),
+        // Sem as decisões de um projeto, ele aparece como em revisão em vez de travar a lista.
+        () => setById((m) => ({ ...m, [id]: [] })),
+      ),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [ids]);
+  return useMemo(() => {
+    if (!bases || bases.some((b) => !byId[b.id])) return null;
+    return bases.map((b) => assemble(b, [], byId[b.id])).filter((p): p is PortalProject => !!p);
+  }, [bases, byId]);
+}
+
 export function useClients(enabled: boolean) {
   const q = useMemo(() => (enabled ? query(collection(db, "clients"), orderBy("company")) : null), [enabled]);
   return useSnapshotList<PortalClient>(q, (id, d) => ({ id, company: String(d.company), contact: String(d.contact), email: String(d.email) }));
