@@ -11,7 +11,7 @@ import { Battery, markdown } from "./lib/report.mjs";
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split("=")[1] ?? d;
 const headed = process.argv.includes("--ver");
 let youtube = arg("youtube", "auto");
-const only = arg("only", "regras,video,carga,concorrencia,api,caos").split(",");
+const only = arg("only", "regras,entrada,video,carga,concorrencia,api,caos").split(",");
 
 /** Só conta como disponível se um player de verdade ficar pronto (a API pode carregar e o vídeo estar bloqueado). */
 async function youtubeReachable() {

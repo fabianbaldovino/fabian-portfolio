@@ -17,7 +17,7 @@ Tudo roda contra os emuladores do Firebase e um servidor de e-mail local. O Fire
 | `node tests/cliente/run.mjs --only=carga,api` | Só as baterias pedidas. |
 | `node tests/cliente/run.mjs --youtube=fake --ver` | Força o player simulado e mostra o navegador. |
 
-Baterias: `regras`, `video`, `carga`, `concorrencia`, `api`, `caos`.
+Baterias: `regras`, `entrada`, `video`, `carga`, `concorrencia`, `api`, `caos`.
 O relatório, os logs e as capturas de tela ficam em `tests/cliente/.resultado/`.
 
 ## O que os testes não cobrem

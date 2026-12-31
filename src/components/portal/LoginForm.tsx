@@ -3,8 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FirebaseError } from "firebase/app";
-import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
-import PortalShell, { field, goldButton, meta } from "./PortalShell";
+import {
+  deleteUser,
+  getAdditionalUserInfo,
+  GoogleAuthProvider,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+} from "firebase/auth";
+import PortalShell, { field, goldButton, lineButton, meta } from "./PortalShell";
 import { Em } from "@/components/sala/ui";
 import { auth } from "@/lib/portal/firebase";
 import { useAuth } from "@/lib/portal/auth";
@@ -19,6 +26,22 @@ function authMessage(e: unknown) {
   return "Não deu certo. Tente de novo em instantes.";
 }
 
+function googleMessage(e: unknown) {
+  const code = e instanceof FirebaseError ? e.code : "";
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") return "";
+  if (code === "auth/popup-blocked") return "O navegador bloqueou a janela do Google. Libere a janela ou entre com e-mail e senha.";
+  if (code === "auth/account-exists-with-different-credential") return "Esse e-mail entra com senha. Use os campos acima.";
+  if (code === "auth/operation-not-allowed" || code === "auth/unauthorized-domain")
+    return "A entrada com Google não está disponível agora. Entre com e-mail e senha.";
+  return authMessage(e);
+}
+
+/** Para onde ir depois de entrar: o projeto do link que a pessoa abriu, se houver. Só caminhos de projeto, nunca outro site. */
+function returnPath() {
+  const to = new URLSearchParams(window.location.search).get("volta") ?? "";
+  return /^\/cliente\/projetos\/[\w-]{1,64}$/.test(to) ? to : null;
+}
+
 export default function LoginForm() {
   const router = useRouter();
   const state = useAuth();
@@ -27,11 +50,37 @@ export default function LoginForm() {
   const [senha, setSenha] = useState("");
   const [msg, setMsg] = useState<{ kind: "erro" | "ok"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  /* Enquanto o Google não confirma que o e-mail é de um cliente, não sai desta tela. */
+  const [google, setGoogle] = useState(false);
 
   useEffect(() => {
-    if (state.status !== "in") return;
-    router.replace(state.isAdmin || state.adminUnverified ? "/cliente/painel" : "/cliente/projetos");
-  }, [state, router]);
+    if (google || state.status !== "in") return;
+    if (state.adminUnverified) router.replace("/cliente/painel");
+    else router.replace(returnPath() ?? (state.isAdmin ? "/cliente/painel" : "/cliente/projetos"));
+  }, [google, state, router]);
+
+  const comGoogle = async () => {
+    setGoogle(true);
+    setBusy(true);
+    setMsg(null);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const result = await signInWithPopup(auth, provider);
+      // Quem é cliente já tem conta (criada no cadastro). Conta nascida agora é de um e-mail não cadastrado.
+      if (getAdditionalUserInfo(result)?.isNewUser) {
+        const used = result.user.email;
+        await deleteUser(result.user).catch(() => auth.signOut());
+        setMsg({ kind: "erro", text: `${used} não está cadastrado. Entre com o e-mail que você passou ao Fabian.` });
+      }
+    } catch (err) {
+      const text = googleMessage(err);
+      if (text) setMsg({ kind: "erro", text });
+    } finally {
+      setBusy(false);
+      setGoogle(false);
+    }
+  };
 
   const entrar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,6 +159,11 @@ export default function LoginForm() {
           <button type="submit" disabled={busy || state.status === "loading"} className={`${goldButton} w-full mt-1`}>
             {busy ? "Aguarde…" : mode === "entrar" ? "Entrar" : "Enviar link"}
           </button>
+          {mode === "entrar" && (
+            <button type="button" onClick={comGoogle} disabled={busy || state.status === "loading"} className={`${lineButton} w-full`}>
+              Entrar com Google
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

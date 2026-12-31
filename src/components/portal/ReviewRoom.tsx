@@ -30,10 +30,13 @@ export default function ReviewRoom({ projectId }: { projectId: string }) {
   // O cliente já sabe o próprio id; o Fabian só sabe de quem é depois de ler o projeto.
   const client = useClient(isAdmin ? (project?.clientId ?? null) : uid);
 
+  /* Quem abre o link sem estar logado volta a este projeto depois de entrar; quem clicou em Sair, não. */
+  const wasIn = useRef(false);
   useEffect(() => {
-    if (state.status === "out") router.replace("/cliente");
+    if (state.status === "in") wasIn.current = true;
+    if (state.status === "out") router.replace(wasIn.current ? "/cliente" : `/cliente?volta=${encodeURIComponent(`/cliente/projetos/${projectId}`)}`);
     if (state.status === "in" && state.adminUnverified) router.replace("/cliente/painel");
-  }, [state, router]);
+  }, [state, router, projectId]);
 
   // Só libera a tela com o nome do cliente carregado, para o comentário não sair assinado com o e-mail.
   if (state.status !== "in" || state.adminUnverified || (project === undefined && !error) || (project && client === undefined))
