@@ -254,6 +254,11 @@ export function updateProject(projectId: string, data: Partial<ProjectDoc>) {
   return updateDoc(doc(db, "projects", projectId), data);
 }
 
+/** Tira o projeto das telas. As decisões ficam no banco: as regras não deixam ninguém apagar o registro. */
+export function deleteProject(projectId: string) {
+  return deleteDoc(doc(db, "projects", projectId));
+}
+
 export async function publishVersion(project: PortalProject, youtubeId: string, note: string) {
   const versions: ProjectDoc["versions"] = project.versions.map((v) => ({
     n: v.n,

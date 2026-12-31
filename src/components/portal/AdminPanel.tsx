@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FirebaseError } from "firebase/app";
 import { sendEmailVerification } from "firebase/auth";
-import { Check, Copy, ExternalLink, Minus, Plus } from "lucide-react";
+import { Check, Copy, ExternalLink, Minus, Plus, Trash2 } from "lucide-react";
 import PortalShell, { RoundsMeter, StatusDot, field, goldButton, lineButton, meta, textButton } from "./PortalShell";
 import Modal from "./Modal";
 import Split from "./Split";
@@ -15,6 +15,7 @@ import { useAuth } from "@/lib/portal/auth";
 import { ADMIN_EMAIL, auth } from "@/lib/portal/firebase";
 import {
   createProject,
+  deleteProject,
   inviteClient,
   publishVersion,
   resendInvite,
@@ -52,6 +53,7 @@ export default function AdminPanel() {
   const [addingClient, setAddingClient] = useState(false);
   const [lastClient, setLastClient] = useState<string | null>(null);
   const [tab, setTab] = useState<"projetos" | "clientes">("projetos");
+  const [removing, setRemoving] = useState<PortalProject | null>(null);
 
   useEffect(() => {
     if (state.status === "out") router.replace("/cliente");
@@ -142,7 +144,7 @@ export default function AdminPanel() {
 
         <section className="min-w-0 min-h-0 flex flex-col">
           {current ? (
-            <ProjectDetail key={current} projectId={current} clients={clients} />
+            <ProjectDetail key={current} projectId={current} clients={clients} onDelete={setRemoving} />
           ) : (
             <Split>
               <p className="text-[1.5rem] font-light leading-snug">Nenhum filme em revisão.</p>
@@ -153,6 +155,20 @@ export default function AdminPanel() {
           )}
         </section>
       </div>
+
+      {removing && (
+        <DeleteProject
+          project={removing}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const { id, title } = removing;
+            setRemoving(null);
+            setSelected(null);
+            setNotice(null);
+            deleteProject(id).catch(() => setNotice(`Não foi possível apagar "${title}". Tente de novo.`));
+          }}
+        />
+      )}
 
       {addingClient && (
         <NewClient
@@ -313,7 +329,28 @@ function ClientsList({ clients }: { clients: PortalClient[] }) {
   );
 }
 
-function ProjectDetail({ projectId, clients }: { projectId: string; clients: PortalClient[] }) {
+function DeleteProject({ project, onCancel, onConfirm }: { project: PortalProject; onCancel: () => void; onConfirm: () => void }) {
+  return (
+    <Modal labelledBy="del-title" onClose={onCancel}>
+      <h2 id="del-title" className="text-[1.375rem] font-light tracking-[-0.01em]">
+        Apagar “{project.title}”?
+      </h2>
+      <p className="mt-3 text-[0.9375rem] leading-relaxed text-foreground/85">
+        O projeto sai do seu painel e o cliente deixa de ver na hora. Não dá para desfazer. O vídeo continua no YouTube.
+      </p>
+      <div className="mt-6 flex gap-2 justify-end">
+        <button type="button" className={lineButton} onClick={onCancel}>
+          Cancelar
+        </button>
+        <button type="button" className={`${lineButton} border-red-400/70! text-red-300!`} onClick={onConfirm}>
+          Apagar projeto
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function ProjectDetail({ projectId, clients, onDelete }: { projectId: string; clients: PortalClient[]; onDelete: (p: PortalProject) => void }) {
   const { project } = useProject(projectId);
   if (!project)
     return (
@@ -322,10 +359,18 @@ function ProjectDetail({ projectId, clients }: { projectId: string; clients: Por
         <div className="portal-skeleton h-64 tela:h-auto tela:flex-1" />
       </div>
     );
-  return <ProjectDetailInner key={project.versions.length} project={project} clients={clients} />;
+  return <ProjectDetailInner key={project.versions.length} project={project} clients={clients} onDelete={onDelete} />;
 }
 
-function ProjectDetailInner({ project, clients }: { project: PortalProject; clients: PortalClient[] }) {
+function ProjectDetailInner({
+  project,
+  clients,
+  onDelete,
+}: {
+  project: PortalProject;
+  clients: PortalClient[];
+  onDelete: (p: PortalProject) => void;
+}) {
   const client = clients.find((c) => c.id === project.clientId) ?? { company: "Cliente", contact: "" };
   const latest = currentVersion(project);
   const st = projectStatus(project);
@@ -427,6 +472,9 @@ function ProjectDetailInner({ project, clients }: { project: PortalProject; clie
             >
               {linkCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
               {linkCopied ? "Link copiado" : "Copiar link para o cliente"}
+            </button>
+            <button type="button" className={`${textButton} ml-auto px-2 hover:text-red-300!`} onClick={() => onDelete(project)}>
+              <Trash2 className="h-4 w-4" aria-hidden="true" /> Apagar projeto
             </button>
           </div>
           <div className="shrink-0">
