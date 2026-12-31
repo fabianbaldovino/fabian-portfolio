@@ -1,6 +1,6 @@
 // E-mail fora do ar, YouTube fora do ar e dedo nervoso.
 import { idToken, list, read, seed, until } from "../lib/firebase.mjs";
-import { client, decision, freshWorld, openProject, PASSWORD, project, room, version, LONG_VIDEO, SHORT_VIDEO } from "../lib/cenario.mjs";
+import { adminPanel, client, decision, freshWorld, openProject, PASSWORD, project, room, version, LONG_VIDEO, SHORT_VIDEO } from "../lib/cenario.mjs";
 import { mailbox, sleep, smtpDown, smtpHang, smtpUp, WEB } from "../lib/infra.mjs";
 
 export const name = "Falhas e caos";
@@ -15,6 +15,8 @@ export async function run(b, { browser, youtube }) {
     decision("trava", 1, c.uid),
     project("video", c.uid, { versions: [version(1, LONG_VIDEO), version(2, SHORT_VIDEO)] }),
     project("enter", c.uid),
+    project("apagar", c.uid, { title: "Projeto para apagar" }),
+    decision("apagar", 1, c.uid),
   ]);
   const ana = await client(browser, { youtube });
   const p = ana.page;
@@ -102,5 +104,22 @@ export async function run(b, { browser, youtube }) {
   await p.keyboard.type("linha dois");
   await sleep(500);
   b.check("Shift+Enter quebra a linha em vez de enviar", (await count()) === 43 && (await r.textarea.inputValue()).includes("\n"));
-  b.check("sem exceções na tela", ana.errors.length === 0, ana.errors.slice(0, 3).join(" | "));
+  // Apagar projeto pelo painel, com o cliente olhando para ele.
+  await openProject(ana, "apagar");
+  await p.getByRole("heading", { name: "Projeto para apagar" }).waitFor();
+  const admin = await adminPanel(browser, { youtube });
+  const a = admin.page;
+  const item = a.locator("li button", { hasText: "Projeto para apagar" });
+  await item.click();
+  await a.getByRole("button", { name: "Apagar projeto" }).click();
+  await a.getByRole("dialog").getByRole("button", { name: "Cancelar" }).click();
+  b.check("Cancelar não apaga o projeto", (await item.count()) === 1);
+  await a.getByRole("button", { name: "Apagar projeto" }).click();
+  await a.getByRole("dialog").getByRole("button", { name: "Apagar projeto" }).click();
+  await p.getByText("Projeto não encontrado").waitFor();
+  await item.waitFor({ state: "detached" });
+  const left = (await list("projects")).map((x) => x.id ?? x.name ?? "");
+  b.check("projeto apagado some do painel e do cliente", (await item.count()) === 0, left.join(","));
+  b.check("o registro da decisão continua guardado", (await read("projects/apagar/decisions/1"))?.type === "refacao");
+  b.check("sem exceções na tela", ana.errors.length === 0 && admin.errors.length === 0, [...ana.errors, ...admin.errors].slice(0, 3).join(" | "));
 }
